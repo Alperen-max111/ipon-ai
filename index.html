@@ -230,7 +230,129 @@ body[data-theme="purple"] .seo-content{background:#28183f;border-color:#563b79}
 #themeButton{width:100%;margin-top:8px;background:#46516a}
 #voiceButton{width:46px;height:46px;min-width:46px;padding:0;border-radius:50%;background:#6475ed;display:flex;align-items:center;justify-content:center;font-size:20px}
 #voiceButton.active{background:#19875a}
-
+/* IPON AI TAM EKRAN SESLİ SOHBET */
+#voiceScreen{
+ position:fixed;
+ inset:0;
+ z-index:99999;
+ display:none;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ background:radial-gradient(ellipse at center,#201344 0%,#0c0d18 55%,#07080d 100%);
+ color:white;
+ overflow:hidden;
+}
+#voiceScreen.open{display:flex}
+#voiceClose{
+ position:absolute;
+ top:22px;
+ left:22px;
+ width:46px;
+ height:46px;
+ border-radius:50%;
+ background:#ffffff15;
+ border:1px solid #ffffff22;
+ font-size:20px;
+}
+#voiceStatus{
+ color:#c8baff;
+ font-size:14px;
+ letter-spacing:2px;
+ margin:22px 0;
+}
+#voiceOrb{
+ width:230px;
+ height:230px;
+ border-radius:38px;
+ position:relative;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ background:linear-gradient(145deg,#261657,#12162b);
+ border:1px solid #9a72ff66;
+ box-shadow:0 0 35px #8050ff33,inset 0 0 35px #754bff22;
+ animation:iponPulse 3s ease-in-out infinite;
+}
+#voiceOrb::before{
+ content:"";
+ position:absolute;
+ inset:-18px;
+ border-radius:48px;
+ border:1px solid #9b78ff30;
+ animation:iponRing 5s linear infinite;
+}
+#voiceOrb::after{
+ content:"";
+ position:absolute;
+ inset:-35px;
+ border-radius:60px;
+ border:1px dashed #a58aff22;
+ animation:iponRing 12s linear infinite reverse;
+}
+#voiceLogo{
+ font-size:62px;
+ font-weight:900;
+ color:#c3a7ff;
+ text-shadow:0 0 25px #945bff;
+}
+.voiceParticle{
+ position:absolute;
+ width:5px;
+ height:5px;
+ border-radius:50%;
+ background:#c6a7ff;
+ box-shadow:0 0 12px #9c64ff;
+ animation:iponFloat 3s ease-in-out infinite;
+}
+#voiceTranscript{
+ width:min(85%,500px);
+ min-height:60px;
+ max-height:120px;
+ overflow:auto;
+ text-align:center;
+ color:#b9b3d1;
+ margin:28px 0 12px;
+ font-size:14px;
+ line-height:1.6;
+}
+#voiceMic{
+ width:76px;
+ height:76px;
+ border-radius:50%;
+ background:linear-gradient(135deg,#8055ff,#5140c9);
+ box-shadow:0 0 25px #754bff66;
+ font-size:28px;
+}
+#voiceMic.listening{
+ background:linear-gradient(135deg,#e54e82,#a12e67);
+ box-shadow:0 0 30px #e54e8266;
+ animation:iponMicPulse 1.2s infinite;
+}
+#voiceExit{
+ margin-top:15px;
+ background:#ffffff12;
+ border:1px solid #ffffff22;
+ border-radius:30px;
+ padding:11px 22px;
+}
+@keyframes iponPulse{
+ 50%{transform:scale(1.035);box-shadow:0 0 65px #8050ff55,inset 0 0 50px #754bff44}
+}
+@keyframes iponRing{
+ to{transform:rotate(360deg)}
+}
+@keyframes iponFloat{
+ 0%,100%{transform:translateY(0);opacity:.4}
+ 50%{transform:translateY(-14px);opacity:1}
+}
+@keyframes iponMicPulse{
+ 50%{transform:scale(1.1)}
+}
+@media(max-width:600px){
+ #voiceOrb{width:190px;height:190px;border-radius:32px}
+ #voiceLogo{font-size:52px}
+}
 @media(max-width:850px){
  #bookAd{position:static;transform:none;width:100%;display:none;align-items:center;gap:10px;padding:7px;margin:5px 0}
  #bookAd.visible{display:flex}
