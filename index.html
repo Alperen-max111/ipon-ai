@@ -1768,7 +1768,31 @@ if(adminToken){
   adminPoll=setInterval(loadHumanChats,4000);
  };
 }
+<!-- IPON AI SESLİ SOHBET EKRANI -->
+<div id="voiceScreen">
 
+  <button id="voiceClose">✕</button>
+
+  <div id="voiceStatus">IPON AI SESLİ MOD</div>
+
+  <div id="voiceOrb">
+    <div id="voiceLogo">IPON</div>
+  </div>
+
+  <div class="voiceParticle" style="top:20%;left:20%"></div>
+  <div class="voiceParticle" style="top:30%;right:18%;animation-delay:1s"></div>
+  <div class="voiceParticle" style="bottom:25%;left:15%;animation-delay:2s"></div>
+  <div class="voiceParticle" style="bottom:20%;right:22%;animation-delay:.5s"></div>
+
+  <div id="voiceTranscript">
+    Konuşmak için mikrofon düğmesine bas.
+  </div>
+
+  <button id="voiceMic">🎙️</button>
+
+  <button id="voiceExit">Sesli sohbeti bitir</button>
+
+</div>
 // BAŞLAT
 checkSession();
 </script>
