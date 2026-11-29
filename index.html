@@ -897,6 +897,7 @@ async function request(path,options={}){
 }
 
 // ÇIKIŞ
+if($("userLogout")){
 $("userLogout").onclick=()=>{
  if(humanPoll)clearInterval(humanPoll);
  if(hostObserverPoll)clearInterval(hostObserverPoll);
@@ -911,6 +912,7 @@ $("userLogout").onclick=()=>{
  closeVoiceChat();
  showAuth();
 };
+}
 
 // SOHBET GEÇMİŞİ
 function chatStorageKey(){
