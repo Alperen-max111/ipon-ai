@@ -772,11 +772,13 @@ function setTheme(theme){
  $("themeButton").textContent="🎨 Tema: "+(names[theme]||"Koyu");
 }
 
-$("themeButton").onclick=()=>{
- const current=localStorage.getItem("ipon_theme")||"dark";
- const next={dark:"light",light:"purple",purple:"dark"};
- setTheme(next[current]||"dark");
-};
+if($("themeButton")){
+ $("themeButton").onclick=()=>{
+  const current=localStorage.getItem("ipon_theme")||"dark";
+  const next={dark:"light",light:"purple",purple:"dark"};
+  setTheme(next[current]||"dark");
+ };
+}
 setTheme(localStorage.getItem("ipon_theme")||"dark");
 
 // GİRİŞ / KAYIT
