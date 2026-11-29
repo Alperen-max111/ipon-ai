@@ -663,13 +663,7 @@ function stopIPONVoice(){
  if("speechSynthesis" in window)speechSynthesis.cancel();
 }
 
-$("voiceButton").onclick=()=>{
- voiceMode=!voiceMode;
- $("voiceButton").classList.toggle("active",voiceMode);
- $("voiceButton").textContent=voiceMode?"🔊":"🎙️";
- $("voiceButton").title=voiceMode?"Sesli yanıt açık":"Sesli yanıt kapalı";
- if(!voiceMode)stopIPONVoice();
-};
+$("voiceButton").onclick=openVoiceChat;
 
 // TEMA
 function setTheme(theme){
