@@ -657,9 +657,13 @@ Alaycı konuşma ve kullanıcıya laf sokma.
 Açık, anlaşılır ve destekleyici cevaplar ver.
 Kullanıcının yaşına uygun ve güvenli kal.`;
 
-    const extraPrompt = trollMode
-      ? " Kullanıcı trolleme modunu açtı. Zararsız şakalar yapabilir, mizah kullanabilirsin; korkutma, tehdit veya gerçek dışı tehlike iddiaları oluşturma."
-      : "";
+   const extraPrompt =
+      (trollMode
+        ? " Kullanıcı trolleme modunu açtı. Zararsız şakalar yapabilir, mizah kullanabilirsin; korkutma, tehdit veya gerçek dışı tehlike iddiaları oluşturma."
+        : "") +
+      (codeMode
+        ? " KOD MODU AÇIK. Sen deneyimli bir yazılım geliştirme asistanısın. JavaScript, HTML, CSS, Python ve diğer programlama dillerinde kod yaz, hataları açıkla, hata ayıkla ve projeleri geliştirmeye yardım et. Kodları düzenli, çalışabilir ve açıklamalı ver. Kullanıcının kodunu değiştirmeden önce ilgili bölümü incele. Ürettiğin kodu kendiliğinden çalıştırma."
+        : "");
 
     const groqResponse = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
