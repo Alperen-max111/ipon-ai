@@ -15,7 +15,7 @@ const app = express();
 const { Pool } = pg;
 
 app.use(cors());
-app.use(express.json({ limit: "12mb" }));
+app.use(express.json({ limit: "16mb" }));
 
 // -------------------------
 // GOOGLE: ROBOTS.TXT
@@ -262,7 +262,90 @@ async function setupDatabase() {
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", app: "IPON AI" });
 });
+// -------------------------
+// GROQ SESİ YAZIYA ÇEVİRME
+// -------------------------
 
+app.post("/api/transcribe", requireUser, async (req, res) => {
+  try {
+    const { audioBase64, mimeType } = req.body;
+
+    if (
+      typeof audioBase64 !== "string" ||
+      !audioBase64 ||
+      audioBase64.length > 14_000_000
+    ) {
+      return res.status(400).json({
+        error: "Ses kaydı geçersiz veya çok büyük."
+      });
+    }
+
+    const allowedTypes = [
+      "audio/webm",
+      "audio/webm;codecs=opus",
+      "audio/mp4",
+      "audio/ogg",
+      "audio/wav"
+    ];
+
+    if (!allowedTypes.includes(mimeType)) {
+      return res.status(400).json({
+        error: "Desteklenmeyen ses formatı."
+      });
+    }
+
+    const audioBuffer = Buffer.from(audioBase64, "base64");
+
+    if (!audioBuffer.length || audioBuffer.length > 10 * 1024 * 1024) {
+      return res.status(400).json({
+        error: "Ses kaydı 10 MB sınırını aşıyor."
+      });
+    }
+
+    const formData = new FormData();
+
+    const audioBlob = new Blob([audioBuffer], {
+      type: "audio/webm"
+    });
+
+    formData.append("file", audioBlob, "ipon-audio.webm");
+    formData.append("model", "whisper-large-v3-turbo");
+    formData.append("language", "tr");
+    formData.append("response_format", "json");
+
+    const groqResponse = await fetch(
+      "https://api.groq.com/openai/v1/audio/transcriptions",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${GROQ_API_KEY}`
+        },
+        body: formData
+      }
+    );
+
+    const result = await groqResponse.json();
+
+    if (!groqResponse.ok) {
+      console.error("Ses çevirme hatası:", result);
+
+      return res.status(502).json({
+        error: "Ses yazıya çevrilemedi."
+      });
+    }
+
+    res.json({
+      text: result.text || ""
+    });
+
+  } catch (err) {
+    console.error("Transkripsiyon hatası:", err);
+
+    res.status(500).json({
+      error: "Ses işlenirken bir hata oluştu."
+    });
+  }
+});
 // -------------------------
 // KAYIT
 // -------------------------
