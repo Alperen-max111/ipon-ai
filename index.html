@@ -363,6 +363,107 @@ body[data-theme="purple"] .seo-content{background:#28183f;border-color:#563b79}
  .seo-content h2{font-size:17px;margin-top:20px}
  .seo-content p,.seo-content li{font-size:13px}
 }
+  /* IPON AI AYARLAR TASARIMI */
+#settingsModal{
+ position:fixed;
+ inset:0;
+ z-index:9999;
+ background:rgba(0,0,0,.75);
+ backdrop-filter:blur(10px);
+ align-items:center;
+ justify-content:center;
+ padding:15px;
+}
+
+.settings-window{
+ width:100%;
+ max-width:950px;
+ height: min(650px,90vh);
+ background:#171a29;
+ color:white;
+ border:1px solid #343a58;
+ border-radius:20px;
+ overflow:hidden;
+ box-shadow:0 20px 70px #0009;
+}
+
+.settings-header{
+ height:75px;
+ padding:0 22px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ border-bottom:1px solid #343a58;
+}
+
+.settings-header h2{font-size:21px}
+
+#settingsClose{
+ background:#30354b;
+ color:white;
+ border:0;
+ border-radius:10px;
+ padding:10px 15px;
+ cursor:pointer;
+}
+
+.settings-layout{
+ display:flex;
+ height:calc(100% - 75px);
+}
+
+.settings-menu{
+ width:260px;
+ padding:15px;
+ border-right:1px solid #343a58;
+ overflow-y:auto;
+}
+
+.settings-menu button{
+ width:100%;
+ padding:13px;
+ margin-bottom:7px;
+ border:0;
+ border-radius:10px;
+ background:#22263a;
+ color:white;
+ text-align:left;
+ cursor:pointer;
+}
+
+.settings-menu button:hover,
+.settings-menu button.active{
+ background:#6475ed;
+}
+
+#settingsContent{
+ flex:1;
+ padding:25px;
+ overflow-y:auto;
+}
+
+#settingsContent h2{margin-top:0}
+#settingsContent p{color:#b9bfd4;line-height:1.6}
+
+@media(max-width:600px){
+ .settings-layout{flex-direction:column}
+ .settings-menu{
+  width:100%;
+  height:175px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  border-right:0;
+  border-bottom:1px solid #343a58;
+  overflow-y:auto;
+ }
+ .settings-menu button{
+  margin:0;
+  font-size:12px;
+  padding:10px;
+ }
+ #settingsContent{padding:17px}
+}
 </style>
 </head>
 
