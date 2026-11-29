@@ -262,6 +262,7 @@ async function setupDatabase() {
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", app: "IPON AI" });
 });
+
 // -------------------------
 // GROQ SESİ YAZIYA ÇEVİRME
 // -------------------------
@@ -346,6 +347,7 @@ app.post("/api/transcribe", requireUser, async (req, res) => {
     });
   }
 });
+
 // -------------------------
 // KAYIT
 // -------------------------
@@ -548,12 +550,19 @@ app.get("/api/bad-mode", requireUser, async (req, res) => {
 });
 
 // -------------------------
-// GROQ YAPAY ZEKA
+// GROQ YAPAY ZEKA + KOD MODU
 // -------------------------
 
 app.post("/api/chat", requireUser, async (req, res) => {
   try {
-    const { messages, mode, trollMode, image, chatId } = req.body;
+    const {
+      messages,
+      mode,
+      trollMode,
+      image,
+      chatId,
+      codeMode
+    } = req.body;
 
     if (mode === "bad") {
       const permission = await pool.query(
@@ -598,6 +607,7 @@ app.post("/api/chat", requireUser, async (req, res) => {
       return res.status(400).json({ error: "Geçerli mesaj bulunamadı." });
     }
 
+    // MOD SEÇİMİ
     const systemPrompt = mode === "bad"
       ? `Sen IPON AI'sin. KÖTÜ MODDASIN.
 
@@ -613,6 +623,34 @@ app.post("/api/chat", requireUser, async (req, res) => {
 - Ciddi sorularda düzgünce yardımcı ol.
 - Önce mantık, sonra mizah.
 - Kullanıcının yaşına uygun ve güvenli kal.`
+
+      : codeMode === true
+      ? `Sen IPON AI Kod Asistanısın. KOD MODUNDASIN.
+
+GÖREVLERİN:
+- HTML, CSS, JavaScript, Python, Java, C, C++, C#, PHP, SQL ve diğer yaygın programlama dillerinde kod yaz.
+- Kullanıcının istediği projeler için çalışır ve anlaşılır kod üret.
+- Mevcut kodları incele, hataları bul ve düzelt.
+- Kodları gerektiğinde baştan sona eksiksiz yaz.
+- Kullanıcı bir dosyanın tamamını isterse yalnızca küçük bir parça değil, dosyanın tamamını ver.
+- Kodun nereye ekleneceğini açıkça belirt.
+- Kullanıcı yeni başlayan biriyse adımları basitçe açıkla.
+- Kod örneklerinde uygun kod blokları kullan ve dilini belirt.
+- Gereksiz uzun açıklamalar yapma; önce istenen kodu ver.
+- Eksik bilgi varsa yalnızca gerekli soruyu sor.
+- Var olan projelerde kullanıcının mevcut özelliklerini ve API bağlantılarını koru.
+- Bir kodun çalıştırıldığını veya test edildiğini gerçekten test etmediysen iddia etme.
+- Ürettiğin kodları otomatik çalıştırma; yalnızca kod ve güvenli kullanım açıklaması sun.
+- Şifre, API anahtarı ve gizli bilgileri kodun içine yazma; ortam değişkenleri kullan.
+- Kullanıcının yaşına uygun ve güvenli kal.
+
+CEVAP TARZI:
+- Türkçe konuş.
+- Samimi, anlaşılır ve yardımcı ol.
+- Kodları düzenli biçimlendir.
+- Gerektiğinde adım adım anlat.
+- Kullanıcı "tamamını yaz" derse tam dosyayı yaz.`
+
       : `Sen IPON AI'sin. Türkçe konuş.
 Samimi, nazik, sakin, yardımcı ve arkadaş canlısı ol.
 Alaycı konuşma ve kullanıcıya laf sokma.
