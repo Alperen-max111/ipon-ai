@@ -1071,6 +1071,7 @@ function setMode(value){
 $("goodMode").onclick=()=>setMode("good");
 $("badMode").onclick=()=>setMode("bad");
 setMode("good");
+  $("codeModeButton").onclick=()=>setMode("code");
 
 // TROLLEME
 $("trollMode").onclick=()=>{
@@ -1172,6 +1173,7 @@ async function sendChatMessage(e){
     messages:messages.map(m=>({
      role:m.role==="assistant"?"assistant":"user",
      content:m.content
+           codeMode:codeMode,
     })),
     mode,
     trollMode,
