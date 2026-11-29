@@ -769,6 +769,7 @@ function setTheme(theme){
  document.body.dataset.theme=theme;
  localStorage.setItem("ipon_theme",theme);
  const names={dark:"Koyu",light:"Açık",purple:"Mor"};
+if($("themeButton")){
  $("themeButton").textContent="🎨 Tema: "+(names[theme]||"Koyu");
 }
 
