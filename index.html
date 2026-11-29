@@ -649,21 +649,29 @@ const $=id=>document.getElementById(id);
 // SESLİ YANIT
 function speakIPON(text){
  if(!("speechSynthesis" in window)){
-  alert("Bu tarayıcı sesli yanıtı desteklemiyor.");
+  $("voiceStatus").textContent="SES DESTEKLENMİYOR";
   return;
  }
+
  speechSynthesis.cancel();
+
  const speech=new SpeechSynthesisUtterance(text);
  speech.lang="tr-TR";
  speech.rate=1;
+
+ speech.onstart=()=>{
+  $("voiceStatus").textContent="IPON AI KONUŞUYOR";
+ };
+
+ speech.onend=()=>{
+  if($("voiceScreen").classList.contains("open")){
+   $("voiceStatus").textContent="IPON AI SESLİ MOD";
+   $("voiceTranscript").textContent="Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+  }
+ };
+
  speechSynthesis.speak(speech);
 }
-
-function stopIPONVoice(){
- if("speechSynthesis" in window)speechSynthesis.cancel();
-}
-
-$("voiceButton").onclick=openVoiceChat;
 
 // TEMA
 function setTheme(theme){
@@ -679,7 +687,11 @@ $("themeButton").onclick=()=>{
  setTheme(next[current]||"dark");
 };
 setTheme(localStorage.getItem("ipon_theme")||"dark");
+function stopIPONVoice(){
+ if("speechSynthesis" in window)speechSynthesis.cancel();
+}
 
+$("voiceButton").onclick=openVoiceChat;
 // API
 const request=async(url,options={})=>{
  const headers={...(options.headers||{})};
