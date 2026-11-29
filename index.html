@@ -1999,7 +1999,56 @@ $("voiceButton").onclick=openVoiceChat;
 $("voiceClose").onclick=closeVoiceChat;
 $("voiceExit").onclick=closeVoiceChat;
 $("voiceMic").onclick=startVoiceRecognition;
+// IPON AI AYARLAR AÇMA VE KAPATMA
+const settingsModal = $("settingsModal");
 
+$("settingsButton").onclick = () => {
+  settingsModal.style.display = "flex";
+};
+
+$("settingsClose").onclick = () => {
+  settingsModal.style.display = "none";
+};
+
+settingsModal.onclick = (e) => {
+  if (e.target === settingsModal) {
+    settingsModal.style.display = "none";
+  }
+};
+  // AYARLAR KATEGORİLERİ
+const settingsPages = {
+  appearance: ["🎨 Görünüm", "Tema, renk ve arka plan tercihlerini buradan düzenleyebilirsin."],
+  sound: ["🎙️ Ses", "Ses seçimi, konuşma hızı ve ses seviyesini buradan ayarlayabilirsin."],
+  ai: ["🧠 AI", "IPON'un yanıt tarzını ve davranışını buradan belirleyebilirsin."],
+  chat: ["💬 Sohbet", "Sohbet tercihlerini ve geçmişini buradan yönetebilirsin."],
+  image: ["🖼️ Görsel", "Görsel oluşturma tercihlerini buradan düzenleyebilirsin."],
+  music: ["🎵 Müzik", "Müzik oluşturma tercihlerini buradan düzenleyebilirsin."],
+  code: ["💻 Kod", "Kod modu tercihlerini buradan düzenleyebilirsin."],
+  account: ["👤 Hesap", "Profil ve hesap bilgilerini buradan görüntüleyebilirsin."],
+  identity: ["🤖 Kiminle konuşuyorum?", "IPON AI'ın kimliğini ve konuşma karakterini buradan tanıyabilirsin."],
+  host: ["🛠️ HOST", "HOST desteği ve yönetim özelliklerine buradan ulaşabilirsin."]
+};
+
+function showSettingsPage(page) {
+  const data = settingsPages[page];
+  if (!data) return;
+
+  document.querySelectorAll(".settings-menu button").forEach(button => {
+    button.classList.toggle("active", button.dataset.setting === page);
+  });
+
+  $("settingsContent").innerHTML = `
+    <h2>${data[0]}</h2>
+    <p><b>Ne işe yarayacak?</b></p>
+    <p>${data[1]}</p>
+  `;
+}
+
+document.querySelectorAll(".settings-menu button").forEach(button => {
+  button.onclick = () => showSettingsPage(button.dataset.setting);
+});
+
+showSettingsPage("appearance");
 // BAŞLAT
 checkSession();
 </script>
