@@ -613,11 +613,12 @@ body[data-theme="purple"] .seo-content{background:#28183f;border-color:#563b79}
 </section>
 
 <section id="chatView" style="width:100%;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center">
- <div class="modes">
-  <button class="mode good" id="goodMode">😇 İYİ MOD</button>
-  <button class="mode bad" id="badMode">😈 KÖTÜ MOD</button>
- </div>
- <p id="modeInfo"></p>
+<div class="modes">
+ <button class="mode good" id="goodMode">😇 İYİ MOD</button>
+ <button class="mode bad" id="badMode">😈 KÖTÜ MOD</button>
+ <button class="mode code" id="codeModeButton">💻 KOD MODU</button>
+</div>
+<p id="modeInfo"></p>
 
  <div class="human-box">
   <p>Bir konuda HOST desteği almak istersen istek gönderebilirsin.</p>
@@ -713,6 +714,7 @@ let currentChat=null;
 let chats={};
 let mode="good";
 let trollMode=false;
+  let codeMode=false;
 let selectedImage=null;
 let humanSession=null;
 let humanPoll=null;
