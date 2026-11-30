@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import pg from "pg";
@@ -10,72 +9,46 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 
-const scrypt = promisify(scryptCallback);
 const app = express();
 const { Pool } = pg;
+const scrypt = promisify(scryptCallback);
 
-app.use(cors());
-app.use(express.json({ limit: "16mb" }));
-
-// -------------------------
-// GOOGLE: ROBOTS.TXT
-// -------------------------
-
-app.get("/robots.txt", (req, res) => {
-  res.type("text/plain");
-  res.send(
-    "User-agent: *\nAllow: /\nSitemap: https://ipon-ai-3.onrender.com/sitemap.xml"
-  );
-});
-
-// -------------------------
-// GOOGLE: SITEMAP.XML
-// -------------------------
-
-app.get("/sitemap.xml", (req, res) => {
-  res.type("application/xml");
-  res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://ipon-ai-3.onrender.com/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-</urlset>`);
-});
-
-// GOOGLE SEARCH CONSOLE DOĞRULAMA
-app.get("/google1489caeadc69323b.html", (req, res) => {
-  res.sendFile("google1489caeadc69323b.html", {
-    root: process.cwd()
-  });
-});
-
-const PORT = process.env.PORT || 10000;
+// AYARLAR
+const PORT = Number(process.env.PORT || 10000);
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const DATABASE_URL = process.env.DATABASE_URL;
 const TOKEN_SECRET = process.env.TOKEN_SECRET || ADMIN_PASSWORD;
+const TEXT_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+const VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
 
 if (!GROQ_API_KEY || !ADMIN_PASSWORD || !DATABASE_URL) {
-  console.error("Eksik ortam değişkeni! GROQ_API_KEY, ADMIN_PASSWORD ve DATABASE_URL gerekli.");
+  console.error("Eksik ortam değişkeni: GROQ_API_KEY, ADMIN_PASSWORD ve DATABASE_URL gerekli.");
   process.exit(1);
 }
 
 if (!process.env.TOKEN_SECRET) {
-  console.warn("TOKEN_SECRET eklemen önerilir.");
+  console.warn("Güvenlik önerisi: Render ortam değişkenlerine ayrı bir TOKEN_SECRET ekle.");
 }
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
 });
 
-const MODEL = "openai/gpt-oss-20b";
+app.disable("x-powered-by");
+app.use(cors());
+app.use(express.json({ limit: "16mb" }));
 
-// -------------------------
-// TOKEN VE YARDIMCILAR
-// -------------------------
+// YARDIMCI FONKSİYONLAR
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a ?? ""));
+  const right = Buffer.from(String(b ?? ""));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
 
 function makeToken(payload) {
   const data = Buffer.from(JSON.stringify({
@@ -87,29 +60,22 @@ function makeToken(payload) {
     .update(data)
     .digest("base64url");
 
-  return data + "." + signature;
+  return `${data}.${signature}`;
 }
 
 function readToken(token) {
   try {
-    const [data, signature] = String(token || "").split(".");
-    if (!data || !signature) return null;
+    const parts = String(token || "").split(".");
+    if (parts.length !== 2) return null;
 
+    const [data, signature] = parts;
     const expected = createHmac("sha256", TOKEN_SECRET)
       .update(data)
       .digest("base64url");
 
-    const a = Buffer.from(signature);
-    const b = Buffer.from(expected);
+    if (!safeEqual(signature, expected)) return null;
 
-    if (a.length !== b.length || !timingSafeEqual(a, b)) {
-      return null;
-    }
-
-    const payload = JSON.parse(
-      Buffer.from(data, "base64url").toString()
-    );
-
+    const payload = JSON.parse(Buffer.from(data, "base64url").toString("utf8"));
     if (!payload.exp || payload.exp < Date.now()) return null;
     return payload;
   } catch {
@@ -125,7 +91,7 @@ function getBearer(req) {
 function requireUser(req, res, next) {
   const payload = readToken(getBearer(req));
 
-  if (!payload || payload.role !== "user") {
+  if (!payload || payload.role !== "user" || !payload.id) {
     return res.status(401).json({
       error: "Oturum geçersiz. Tekrar giriş yap."
     });
@@ -154,29 +120,19 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-function safeEqual(a, b) {
-  const first = Buffer.from(String(a));
-  const second = Buffer.from(String(b));
-
-  return first.length === second.length &&
-    timingSafeEqual(first, second);
-}
-
 async function hashPassword(password) {
   const salt = randomBytes(16).toString("hex");
-  const hash = await scrypt(password, salt, 64);
-  return salt + ":" + Buffer.from(hash).toString("hex");
+  const derived = await scrypt(password, salt, 64);
+  return `${salt}:${Buffer.from(derived).toString("hex")}`;
 }
 
 async function verifyPassword(password, stored) {
   try {
-    const [salt, savedHash] = stored.split(":");
-    const hash = await scrypt(password, salt, 64);
+    const [salt, savedHash] = String(stored).split(":");
+    if (!salt || !savedHash) return false;
 
-    return safeEqual(
-      Buffer.from(hash).toString("hex"),
-      savedHash
-    );
+    const derived = await scrypt(password, salt, 64);
+    return safeEqual(Buffer.from(derived).toString("hex"), savedHash);
   } catch {
     return false;
   }
@@ -184,24 +140,174 @@ async function verifyPassword(password, stored) {
 
 function validChatId(value) {
   return typeof value === "string" &&
-    value.length > 0 &&
+    value.trim().length > 0 &&
     value.length <= 100;
 }
 
 function validUserId(value) {
-  return /^[0-9]+$/.test(String(value || "")) &&
-    Number(value) > 0 &&
-    Number.isSafeInteger(Number(value));
+  const id = String(value ?? "");
+
+  return /^[1-9][0-9]{0,17}$/.test(id) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 }
 
-// -------------------------
-// VERİTABANI
-// -------------------------
+function safeImageData(image) {
+  if (!image) return null;
+
+  let dataUrl = "";
+
+  if (typeof image === "string") {
+    dataUrl = image;
+  } else if (typeof image === "object") {
+    dataUrl = image.dataUrl || image.url || "";
+
+    if (!dataUrl && image.base64 && image.mimeType) {
+      dataUrl = `data:${image.mimeType};base64,${image.base64}`;
+    }
+  }
+
+  if (typeof dataUrl !== "string") return null;
+
+  const match = dataUrl.match(
+    /^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/i
+  );
+
+  if (!match) return null;
+
+  const mime = match[1].toLowerCase() === "image/jpg"
+    ? "image/jpeg"
+    : match[1].toLowerCase();
+
+  const base64 = match[2];
+
+  if (base64.length > 11_000_000) return null;
+
+  const bytes = Buffer.from(base64, "base64");
+
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) {
+    return null;
+  }
+
+  return {
+    url: `data:${mime};base64,${base64}`,
+    mime,
+    bytes
+  };
+}
+
+async function groqChat(messages, options = {}) {
+  const response = await fetch(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${GROQ_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: options.model || TEXT_MODEL,
+        messages,
+        max_completion_tokens: options.maxTokens || 1400,
+        temperature: options.temperature ?? 0.7
+      })
+    }
+  );
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    console.error(
+      "Groq API hata kodu:",
+      response.status,
+      result?.error?.message || result
+    );
+
+    const error = new Error(
+      result?.error?.message || "Yapay zeka servisi yanıt vermedi."
+    );
+
+    error.status = response.status;
+    throw error;
+  }
+
+  const reply = result.choices?.[0]?.message?.content;
+
+  if (typeof reply !== "string" || !reply.trim()) {
+    throw new Error("Yapay zeka boş yanıt verdi.");
+  }
+
+  return reply.trim();
+}
+
+function getSystemPrompt({ mode, codeMode, trollMode }) {
+  let prompt;
+
+  if (mode === "bad") {
+    prompt = `Sen IPON AI'sin. KÖTÜ MODDASIN.
+
+- Dobra, özgüvenli, eğlenceli ve hafif alaycı konuş.
+- Günlük Türkçe kullan; argoyu zorlama.
+- Bazen büyük harf kullanabilirsin.
+- Mantıklı ve konuyla ilgili cevap ver.
+- Rastgele kelime üretme.
+- Her mesajı tartışmaya çevirme.
+- Kullanıcı susmanı isterse kısa cevap ver.
+- Ciddi sorularda düzgünce yardımcı ol.
+- Önce mantık, sonra mizah.
+- Güvenli, saygılı ve yaşa uygun kal.`;
+  } else if (codeMode) {
+    prompt = `Sen IPON AI Kod Asistanısın. Türkçe konuş.
+
+- HTML, CSS, JavaScript, Python, Java, C, C++, C#, PHP, SQL ve diğer dillerde kod yaz.
+- Kodları incele, hataları bul ve düzelt.
+- Kullanıcı dosyanın tamamını isterse dosyanın tamamını ver.
+- Kodun nereye ekleneceğini açıkça belirt.
+- Yeni başlayanlara basit ve adım adım anlat.
+- Mevcut projelerde çalışan özellikleri koru.
+- Test etmediğin kodu test edilmiş gibi gösterme.
+- API anahtarı ve şifreleri kaynak koda yazma.
+- Güvenli ve yaşa uygun kal.`;
+  } else {
+    prompt = `Sen IPON AI'sin. Türkçe konuş.
+Samimi, nazik, sakin, anlaşılır ve yardımcı ol.
+Gereksiz uzatma yapma.
+Kullanıcının sorusuna doğrudan cevap ver.
+Güvenli ve yaşa uygun kal.`;
+  }
+
+  if (trollMode) {
+    prompt += " Uygun olduğunda hafif şaka ve mizah kullan; tehdit veya korkutma üretme.";
+  }
+
+  return prompt;
+}
+
+// SEO
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain").send(
+    "User-agent: *\nAllow: /\nSitemap: https://ipon-ai-3.onrender.com/sitemap.xml"
+  );
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://ipon-ai-3.onrender.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+</urlset>`);
+});
+
+app.get("/google1489caeadc69323b.html", (req, res) => {
+  res.sendFile("google1489caeadc69323b.html", {
+    root: process.cwd()
+  });
+});
+// VERİTABANI KURULUMU VE UYUMLULUK
+let USER_ID_SQL_TYPE = "BIGINT";
 
 async function setupDatabase() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
-      id SERIAL PRIMARY KEY,
+      id BIGSERIAL PRIMARY KEY,
       username VARCHAR(20) UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       share_consent BOOLEAN NOT NULL DEFAULT FALSE,
@@ -221,9 +327,39 @@ async function setupDatabase() {
   `);
 
   await pool.query(`
+    ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
+  const idInfo = await pool.query(`
+    SELECT udt_name
+    FROM information_schema.columns
+    WHERE table_schema = current_schema()
+    AND table_name = 'users'
+    AND column_name = 'id'
+  `);
+
+  const idType = idInfo.rows[0]?.udt_name;
+
+  const allowedTypes = {
+    int2: "SMALLINT",
+    int4: "INTEGER",
+    int8: "BIGINT",
+    uuid: "UUID"
+  };
+
+  USER_ID_SQL_TYPE = allowedTypes[idType] || "BIGINT";
+
+  if (!allowedTypes[idType]) {
+    throw new Error(
+      `users.id desteklenmeyen veri tipi: ${idType || "bilinmiyor"}`
+    );
+  }
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS ipon_chat_logs (
       id BIGSERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       chat_id VARCHAR(100) NOT NULL,
       messages JSONB NOT NULL DEFAULT '[]'::jsonb,
       updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -234,7 +370,7 @@ async function setupDatabase() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS human_chat_sessions (
       id BIGSERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       chat_id VARCHAR(100) NOT NULL,
       status VARCHAR(20) NOT NULL DEFAULT 'pending',
       created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -252,109 +388,48 @@ async function setupDatabase() {
     )
   `);
 
-  console.log("PostgreSQL bağlantısı hazır!");
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_chat_logs_user_updated
+    ON ipon_chat_logs(user_id, updated_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_human_sessions_user_chat
+    ON human_chat_sessions(user_id, chat_id, created_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_human_messages_session
+    ON human_chat_messages(session_id, created_at)
+  `);
+
+  console.log(`PostgreSQL hazır. users.id tipi: ${idType}`);
 }
 
-// -------------------------
 // SAĞLIK KONTROLÜ
-// -------------------------
-
-app.get("/api/health", (req, res) => {
-  res.json({ status: "ok", app: "IPON AI" });
-});
-
-// -------------------------
-// GROQ SESİ YAZIYA ÇEVİRME
-// -------------------------
-
-app.post("/api/transcribe", requireUser, async (req, res) => {
+app.get("/api/health", async (req, res) => {
   try {
-    const { audioBase64, mimeType } = req.body;
-
-    if (
-      typeof audioBase64 !== "string" ||
-      !audioBase64 ||
-      audioBase64.length > 14_000_000
-    ) {
-      return res.status(400).json({
-        error: "Ses kaydı geçersiz veya çok büyük."
-      });
-    }
-
-    const allowedTypes = [
-      "audio/webm",
-      "audio/webm;codecs=opus",
-      "audio/mp4",
-      "audio/ogg",
-      "audio/wav"
-    ];
-
-    if (!allowedTypes.includes(mimeType)) {
-      return res.status(400).json({
-        error: "Desteklenmeyen ses formatı."
-      });
-    }
-
-    const audioBuffer = Buffer.from(audioBase64, "base64");
-
-    if (!audioBuffer.length || audioBuffer.length > 10 * 1024 * 1024) {
-      return res.status(400).json({
-        error: "Ses kaydı 10 MB sınırını aşıyor."
-      });
-    }
-
-    const formData = new FormData();
-
-    const audioBlob = new Blob([audioBuffer], {
-      type: "audio/webm"
-    });
-
-    formData.append("file", audioBlob, "ipon-audio.webm");
-    formData.append("model", "whisper-large-v3-turbo");
-    formData.append("language", "tr");
-    formData.append("response_format", "json");
-
-    const groqResponse = await fetch(
-      "https://api.groq.com/openai/v1/audio/transcriptions",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${GROQ_API_KEY}`
-        },
-        body: formData
-      }
-    );
-
-    const result = await groqResponse.json();
-
-    if (!groqResponse.ok) {
-      console.error("Ses çevirme hatası:", result);
-
-      return res.status(502).json({
-        error: "Ses yazıya çevrilemedi."
-      });
-    }
+    await pool.query("SELECT 1");
 
     res.json({
-      text: result.text || ""
+      status: "ok",
+      database: "connected",
+      app: "IPON AI"
     });
-
   } catch (err) {
-    console.error("Transkripsiyon hatası:", err);
+    console.error("Health check:", err);
 
-    res.status(500).json({
-      error: "Ses işlenirken bir hata oluştu."
+    res.status(503).json({
+      status: "error",
+      database: "disconnected"
     });
   }
 });
 
-// -------------------------
 // KAYIT
-// -------------------------
-
 app.post("/api/auth/register", async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
 
     if (
       typeof username !== "string" ||
@@ -387,7 +462,7 @@ app.post("/api/auth/register", async (req, res) => {
     const user = result.rows[0];
 
     const token = makeToken({
-      id: user.id,
+      id: String(user.id),
       username: user.username,
       role: "user"
     });
@@ -401,158 +476,203 @@ app.post("/api/auth/register", async (req, res) => {
     }
 
     console.error("Kayıt hatası:", err);
-    res.status(500).json({ error: "Kayıt oluşturulamadı." });
+
+    res.status(500).json({
+      error: "Kayıt oluşturulamadı."
+    });
   }
 });
 
-// -------------------------
 // GİRİŞ
-// -------------------------
-
 app.post("/api/auth/login", async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
 
-    if (typeof username !== "string" || typeof password !== "string") {
-      return res.status(400).json({ error: "Bilgileri kontrol et." });
+    if (
+      typeof username !== "string" ||
+      typeof password !== "string"
+    ) {
+      return res.status(400).json({
+        error: "Bilgileri kontrol et."
+      });
     }
 
     const result = await pool.query(
-      "SELECT id, username, password_hash FROM users WHERE username = $1",
+      `SELECT id, username, password_hash
+       FROM users
+       WHERE username = $1`,
       [username]
     );
 
-    if (!result.rows.length) {
+    if (
+      !result.rows.length ||
+      !(await verifyPassword(password, result.rows[0].password_hash))
+    ) {
       return res.status(401).json({
         error: "Kullanıcı adı veya şifre yanlış."
       });
     }
 
     const user = result.rows[0];
-    const correct = await verifyPassword(password, user.password_hash);
-
-    if (!correct) {
-      return res.status(401).json({
-        error: "Kullanıcı adı veya şifre yanlış."
-      });
-    }
 
     const token = makeToken({
-      id: user.id,
+      id: String(user.id),
       username: user.username,
       role: "user"
     });
 
     res.json({
       token,
-      user: { id: user.id, username: user.username }
+      user: {
+        id: user.id,
+        username: user.username
+      }
     });
   } catch (err) {
     console.error("Giriş hatası:", err);
-    res.status(500).json({ error: "Giriş yapılamadı." });
+
+    res.status(500).json({
+      error: "Giriş yapılamadı."
+    });
   }
 });
 
-// -------------------------
-// OTURUM BİLGİSİ
-// -------------------------
-
+// KULLANICI BİLGİSİ
 app.get("/api/auth/me", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, username FROM users WHERE id = $1",
+      `SELECT id, username FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+      return res.status(404).json({
+        error: "Kullanıcı bulunamadı."
+      });
     }
 
     res.json({ user: result.rows[0] });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Kullanıcı bilgisi alınamadı." });
+    console.error("Me endpoint:", err);
+
+    res.status(500).json({
+      error: "Kullanıcı bilgisi alınamadı."
+    });
   }
 });
 
-// -------------------------
-// SOHBET PAYLAŞIM İZNİ
-// -------------------------
-
+// SOHBET PAYLAŞIMI / GİZLİLİK
 app.get("/api/privacy", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT share_consent FROM users WHERE id = $1",
+      `SELECT share_consent FROM users WHERE id = $1`,
       [req.user.id]
     );
 
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Kullanıcı bulunamadı."
+      });
+    }
+
     res.json({
-      allowed: !!result.rows[0]?.share_consent
+      allowed: Boolean(result.rows[0].share_consent)
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "İzin bilgisi alınamadı." });
+    console.error("Gizlilik bilgisi:", err);
+
+    res.status(500).json({
+      error: "İzin bilgisi alınamadı."
+    });
   }
 });
 
 app.post("/api/privacy", requireUser, async (req, res) => {
   try {
-    const allowed = req.body.allowed;
+    const allowed = req.body?.allowed;
 
     if (typeof allowed !== "boolean") {
-      return res.status(400).json({ error: "Geçersiz izin değeri." });
+      return res.status(400).json({
+        error: "Geçersiz izin değeri."
+      });
     }
 
-    await pool.query(
-      "UPDATE users SET share_consent = $1 WHERE id = $2",
-      [allowed, req.user.id]
-    );
+    const client = await pool.connect();
 
-    if (!allowed) {
-      await pool.query(
-        `UPDATE human_chat_sessions
-         SET status = 'closed', updated_at = NOW()
-         WHERE user_id = $1
-         AND status IN ('pending', 'accepted')`,
-        [req.user.id]
+    try {
+      await client.query("BEGIN");
+
+      const updated = await client.query(
+        `UPDATE users
+         SET share_consent = $1
+         WHERE id = $2
+         RETURNING id`,
+        [allowed, req.user.id]
       );
+
+      if (!updated.rows.length) {
+        await client.query("ROLLBACK");
+
+        return res.status(404).json({
+          error: "Kullanıcı bulunamadı."
+        });
+      }
+
+      if (!allowed) {
+        await client.query(
+          `UPDATE human_chat_sessions
+           SET status = 'closed', updated_at = NOW()
+           WHERE user_id = $1
+           AND status IN ('pending', 'accepted')`,
+          [req.user.id]
+        );
+      }
+
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
     }
 
     res.json({ success: true, allowed });
   } catch (err) {
-    console.error("Paylaşım izni hatası:", err);
-    res.status(500).json({ error: "İzin güncellenemedi." });
+    console.error("Paylaşım izni:", err);
+
+    res.status(500).json({
+      error: "İzin güncellenemedi."
+    });
   }
 });
 
-// -------------------------
-// KÖTÜ MOD İZNİ - KULLANICI
-// -------------------------
-
+// KÖTÜ MOD İZNİ
 app.get("/api/bad-mode", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT bad_mode_allowed FROM users WHERE id = $1",
+      `SELECT bad_mode_allowed FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+      return res.status(404).json({
+        error: "Kullanıcı bulunamadı."
+      });
     }
 
     res.json({
-      allowed: !!result.rows[0].bad_mode_allowed
+      allowed: Boolean(result.rows[0].bad_mode_allowed)
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Kötü mod izni alınamadı." });
+    console.error("Kötü mod izni:", err);
+
+    res.status(500).json({
+      error: "Kötü mod izni alınamadı."
+    });
   }
 });
 
-// -------------------------
-// GROQ YAPAY ZEKA + KOD MODU
-// -------------------------
-
+// IPON AI SOHBET + KOD MODU + FOTOĞRAF ANALİZİ
 app.post("/api/chat", requireUser, async (req, res) => {
   try {
     const {
@@ -562,11 +682,11 @@ app.post("/api/chat", requireUser, async (req, res) => {
       image,
       chatId,
       codeMode
-    } = req.body;
+    } = req.body || {};
 
     if (mode === "bad") {
       const permission = await pool.query(
-        "SELECT bad_mode_allowed FROM users WHERE id = $1",
+        `SELECT bad_mode_allowed FROM users WHERE id = $1`,
         [req.user.id]
       );
 
@@ -577,192 +697,252 @@ app.post("/api/chat", requireUser, async (req, res) => {
       }
     }
 
-    if (image) {
-      return res.status(400).json({
-        error: "Fotoğraf yükleme arayüzü hazır; görsel analiz modeli henüz bağlanmadı."
-      });
-    }
-
     if (!Array.isArray(messages) || messages.length === 0) {
-      return res.status(400).json({ error: "Mesaj bulunamadı." });
+      return res.status(400).json({
+        error: "Mesaj bulunamadı."
+      });
     }
 
     if (messages.length > 40) {
-      return res.status(400).json({ error: "Sohbet çok uzun." });
+      return res.status(400).json({
+        error: "Sohbet çok uzun."
+      });
     }
 
     const safeMessages = messages
-      .filter(m =>
-        m &&
-        ["user", "assistant"].includes(m.role) &&
-        typeof m.content === "string"
+      .filter(item =>
+        item &&
+        ["user", "assistant"].includes(item.role) &&
+        typeof item.content === "string"
       )
       .slice(-30)
-      .map(m => ({
-        role: m.role,
-        content: m.content.slice(0, 8000)
+      .map(item => ({
+        role: item.role,
+        content: item.content.slice(0, 8000)
       }));
 
     if (!safeMessages.length) {
-      return res.status(400).json({ error: "Geçerli mesaj bulunamadı." });
+      return res.status(400).json({
+        error: "Geçerli mesaj bulunamadı."
+      });
     }
 
-    // MOD SEÇİMİ
-    const systemPrompt = mode === "bad"
-      ? `Sen IPON AI'sin. KÖTÜ MODDASIN.
+    const systemPrompt = getSystemPrompt({
+      mode,
+      codeMode: codeMode === true,
+      trollMode: trollMode === true
+    });
 
-- Dobra, özgüvenli, eğlenceli ve hafif alaycı konuş.
-- Günlük Türkçe kullan.
-- Gerektiğinde doğal argo kullan ama zorlama.
-- Bazen BÜYÜK HARFLERLE konuş.
-- Her zaman mantıklı ve konuyla ilgili cevap ver.
-- Rastgele kelimeler üretme.
-- Kullanıcının mesajını tekrarlama.
-- Her mesajı tartışmaya çevirme.
-- Kullanıcı "sus" derse sadece "Tamam." yaz.
-- Ciddi sorularda düzgünce yardımcı ol.
-- Önce mantık, sonra mizah.
-- Kullanıcının yaşına uygun ve güvenli kal.`
+    const normalizedImage = safeImageData(image);
 
-      : codeMode === true
-      ? `Sen IPON AI Kod Asistanısın. KOD MODUNDASIN.
+    if (image && !normalizedImage) {
+      return res.status(400).json({
+        error: "Fotoğraf geçersiz. JPG, PNG, WEBP veya GIF biçiminde ve en fazla 8 MB olmalı."
+      });
+    }
 
-GÖREVLERİN:
-- HTML, CSS, JavaScript, Python, Java, C, C++, C#, PHP, SQL ve diğer yaygın programlama dillerinde kod yaz.
-- Kullanıcının istediği projeler için çalışır ve anlaşılır kod üret.
-- Mevcut kodları incele, hataları bul ve düzelt.
-- Kodları gerektiğinde baştan sona eksiksiz yaz.
-- Kullanıcı bir dosyanın tamamını isterse yalnızca küçük bir parça değil, dosyanın tamamını ver.
-- Kodun nereye ekleneceğini açıkça belirt.
-- Kullanıcı yeni başlayan biriyse adımları basitçe açıkla.
-- Kod örneklerinde uygun kod blokları kullan ve dilini belirt.
-- Gereksiz uzun açıklamalar yapma; önce istenen kodu ver.
-- Eksik bilgi varsa yalnızca gerekli soruyu sor.
-- Var olan projelerde kullanıcının mevcut özelliklerini ve API bağlantılarını koru.
-- Bir kodun çalıştırıldığını veya test edildiğini gerçekten test etmediysen iddia etme.
-- Ürettiğin kodları otomatik çalıştırma; yalnızca kod ve güvenli kullanım açıklaması sun.
-- Şifre, API anahtarı ve gizli bilgileri kodun içine yazma; ortam değişkenleri kullan.
-- Kullanıcının yaşına uygun ve güvenli kal.
+    const apiMessages = [
+      { role: "system", content: systemPrompt },
+      ...safeMessages
+    ];
 
-CEVAP TARZI:
-- Türkçe konuş.
-- Samimi, anlaşılır ve yardımcı ol.
-- Kodları düzenli biçimlendir.
-- Gerektiğinde adım adım anlat.
-- Kullanıcı "tamamını yaz" derse tam dosyayı yaz.`
+    if (normalizedImage) {
+      const lastUserIndex = apiMessages
+        .map(message => message.role)
+        .lastIndexOf("user");
 
-      : `Sen IPON AI'sin. Türkçe konuş.
-Samimi, nazik, sakin, yardımcı ve arkadaş canlısı ol.
-Alaycı konuşma ve kullanıcıya laf sokma.
-Açık, anlaşılır ve destekleyici cevaplar ver.
-Kullanıcının yaşına uygun ve güvenli kal.`;
-
-   const extraPrompt =
-      (trollMode
-        ? " Kullanıcı trolleme modunu açtı. Zararsız şakalar yapabilir, mizah kullanabilirsin; korkutma, tehdit veya gerçek dışı tehlike iddiaları oluşturma."
-        : "") +
-      (codeMode
-        ? " KOD MODU AÇIK. Sen deneyimli bir yazılım geliştirme asistanısın. JavaScript, HTML, CSS, Python ve diğer programlama dillerinde kod yaz, hataları açıkla, hata ayıkla ve projeleri geliştirmeye yardım et. Kodları düzenli, çalışabilir ve açıklamalı ver. Kullanıcının kodunu değiştirmeden önce ilgili bölümü incele. Ürettiğin kodu kendiliğinden çalıştırma."
-        : "");
-
-    const groqResponse = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: "system", content: systemPrompt + extraPrompt },
-            ...safeMessages
-          ],
-          max_completion_tokens: 1200,
-          temperature: 0.8
-        })
+      if (lastUserIndex < 0) {
+        return res.status(400).json({
+          error: "Fotoğrafla birlikte bir mesaj da gönder."
+        });
       }
-    );
 
-    const result = await groqResponse.json();
+      const lastUserText = apiMessages[lastUserIndex].content;
 
-    if (!groqResponse.ok) {
-      console.error("Groq hatası:", result);
-      return res.status(502).json({
-        error: result.error?.message || "Yapay zeka servisi yanıt vermedi."
-      });
+      apiMessages[lastUserIndex] = {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: lastUserText || "Bu fotoğrafı incele ve gördüklerini açıkla."
+          },
+          {
+            type: "image_url",
+            image_url: {
+              url: normalizedImage.url
+            }
+          }
+        ]
+      };
     }
 
-    const reply = result.choices?.[0]?.message?.content;
-
-    if (!reply || typeof reply !== "string") {
-      console.error("GROQ BOŞ YANIT:", JSON.stringify(result, null, 2));
-      return res.status(502).json({
-        error: "Yapay zeka boş yanıt verdi."
-      });
-    }
+    const reply = await groqChat(apiMessages, {
+      model: normalizedImage ? VISION_MODEL : TEXT_MODEL,
+      maxTokens: normalizedImage ? 1600 : 1400,
+      temperature: 0.7
+    });
 
     const consent = await pool.query(
-      "SELECT share_consent FROM users WHERE id = $1",
+      `SELECT share_consent FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (consent.rows[0]?.share_consent) {
       const id = validChatId(chatId) ? chatId : "main";
 
+      const logMessages = [
+        ...safeMessages,
+        { role: "assistant", content: reply }
+      ].slice(-60);
+
       await pool.query(
         `INSERT INTO ipon_chat_logs (user_id, chat_id, messages)
          VALUES ($1, $2, $3::jsonb)
          ON CONFLICT (user_id, chat_id)
-         DO UPDATE SET messages = EXCLUDED.messages,
-                       updated_at = NOW()`,
-        [
-          req.user.id,
-          id,
-          JSON.stringify([
-            ...safeMessages,
-            { role: "assistant", content: reply }
-          ])
-        ]
+         DO UPDATE SET
+           messages = EXCLUDED.messages,
+           updated_at = NOW()`,
+        [req.user.id, id, JSON.stringify(logMessages)]
       );
     }
 
     res.json({ reply });
   } catch (err) {
     console.error("Sohbet hatası:", err);
+
+    const status = err.status === 400 ? 400 : 502;
+
+    res.status(status).json({
+      error: err.message || "Sohbet sırasında bir hata oluştu."
+    });
+  }
+});
+// SESİ YAZIYA ÇEVİRME
+app.post("/api/transcribe", requireUser, async (req, res) => {
+  try {
+    const { audioBase64, mimeType } = req.body || {};
+
+    const allowedTypes = [
+      "audio/webm",
+      "audio/webm;codecs=opus",
+      "audio/mp4",
+      "audio/ogg",
+      "audio/wav",
+      "audio/mpeg"
+    ];
+
+    if (
+      typeof audioBase64 !== "string" ||
+      !audioBase64 ||
+      audioBase64.length > 14_000_000
+    ) {
+      return res.status(400).json({
+        error: "Ses kaydı geçersiz veya çok büyük."
+      });
+    }
+
+    if (!allowedTypes.includes(mimeType)) {
+      return res.status(400).json({
+        error: "Desteklenmeyen ses formatı."
+      });
+    }
+
+    const cleanBase64 = audioBase64.replace(
+      /^data:audio\/[^;]+;base64,/,
+      ""
+    );
+
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleanBase64)) {
+      return res.status(400).json({
+        error: "Ses verisi geçersiz."
+      });
+    }
+
+    const audioBuffer = Buffer.from(cleanBase64, "base64");
+
+    if (
+      !audioBuffer.length ||
+      audioBuffer.length > 10 * 1024 * 1024
+    ) {
+      return res.status(400).json({
+        error: "Ses kaydı 10 MB sınırını aşıyor."
+      });
+    }
+
+    const extension = mimeType.includes("mp4") ? "m4a" :
+      mimeType.includes("ogg") ? "ogg" :
+      mimeType.includes("wav") ? "wav" :
+      mimeType.includes("mpeg") ? "mp3" : "webm";
+
+    const form = new FormData();
+
+    form.append(
+      "file",
+      new Blob([audioBuffer], {
+        type: mimeType.split(";")[0]
+      }),
+      `ipon-audio.${extension}`
+    );
+
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("language", "tr");
+    form.append("response_format", "json");
+
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/audio/transcriptions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${GROQ_API_KEY}`
+        },
+        body: form
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      console.error("Transkripsiyon API:", response.status, result);
+
+      return res.status(502).json({
+        error: "Ses yazıya çevrilemedi. Biraz sonra tekrar dene."
+      });
+    }
+
+    res.json({
+      text: result.text || ""
+    });
+  } catch (err) {
+    console.error("Transkripsiyon:", err);
+
     res.status(500).json({
-      error: "Sohbet sırasında bir hata oluştu."
+      error: "Ses işlenirken bir hata oluştu."
     });
   }
 });
 
-// -------------------------
 // HOST GİRİŞİ
-// -------------------------
-
 app.post("/api/admin/login", (req, res) => {
-  const password = req.body.password;
+  const password = req.body?.password;
 
   if (
     typeof password !== "string" ||
     !safeEqual(password, ADMIN_PASSWORD)
   ) {
-    return res.status(401).json({ error: "HOST şifresi yanlış." });
+    return res.status(401).json({
+      error: "HOST şifresi yanlış."
+    });
   }
 
-  const token = makeToken({
-    role: "admin",
-    username: "HOST"
+  res.json({
+    token: makeToken({
+      role: "admin",
+      username: "HOST"
+    })
   });
-
-  res.json({ token });
 });
 
-// -------------------------
-// HOST: KÖTÜ MOD İZİN LİSTESİ
-// -------------------------
-
+// HOST: KÖTÜ MOD KULLANICILARI
 app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
@@ -773,21 +953,24 @@ app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
 
     res.json({ users: result.rows });
   } catch (err) {
-    console.error("Kötü mod kullanıcıları alınamadı:", err);
-    res.status(500).json({ error: "Kullanıcılar alınamadı." });
+    console.error("Kötü mod kullanıcıları:", err);
+
+    res.status(500).json({
+      error: "Kullanıcılar alınamadı."
+    });
   }
 });
 
-// -------------------------
 // HOST: KÖTÜ MOD İZNİ VER / GERİ AL
-// -------------------------
-
 app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
   try {
     const userId = req.params.id;
-    const allowed = req.body.allowed;
+    const allowed = req.body?.allowed;
 
-    if (!validUserId(userId) || typeof allowed !== "boolean") {
+    if (
+      !validUserId(userId) ||
+      typeof allowed !== "boolean"
+    ) {
       return res.status(400).json({
         error: "Geçersiz kullanıcı veya izin değeri."
       });
@@ -798,11 +981,13 @@ app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
        SET bad_mode_allowed = $1
        WHERE id = $2
        RETURNING id, username, bad_mode_allowed`,
-      [allowed, Number(userId)]
+      [allowed, userId]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+      return res.status(404).json({
+        error: "Kullanıcı bulunamadı."
+      });
     }
 
     res.json({
@@ -810,15 +995,15 @@ app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
       user: result.rows[0]
     });
   } catch (err) {
-    console.error("Kötü mod izni güncellenemedi:", err);
-    res.status(500).json({ error: "İzin güncellenemedi." });
+    console.error("Kötü mod izni güncelleme:", err);
+
+    res.status(500).json({
+      error: "İzin güncellenemedi."
+    });
   }
 });
 
-// -------------------------
 // HOST: PAYLAŞIMA İZİN VEREN KULLANICILAR
-// -------------------------
-
 app.get("/api/admin/users", requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
@@ -830,26 +1015,28 @@ app.get("/api/admin/users", requireAdmin, async (req, res) => {
 
     res.json({ users: result.rows });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Kullanıcılar alınamadı." });
+    console.error("HOST kullanıcı listesi:", err);
+
+    res.status(500).json({
+      error: "Kullanıcılar alınamadı."
+    });
   }
 });
 
-// -------------------------
 // HOST: KULLANICI SOHBETLERİ
-// -------------------------
-
 app.get("/api/admin/users/:id/chats", requireAdmin, async (req, res) => {
   try {
     const userId = req.params.id;
 
     if (!validUserId(userId)) {
-      return res.status(400).json({ error: "Geçersiz kullanıcı." });
+      return res.status(400).json({
+        error: "Geçersiz kullanıcı."
+      });
     }
 
     const consent = await pool.query(
-      "SELECT share_consent FROM users WHERE id = $1",
-      [Number(userId)]
+      `SELECT share_consent FROM users WHERE id = $1`,
+      [userId]
     );
 
     if (!consent.rows[0]?.share_consent) {
@@ -863,118 +1050,135 @@ app.get("/api/admin/users/:id/chats", requireAdmin, async (req, res) => {
        FROM ipon_chat_logs
        WHERE user_id = $1
        ORDER BY updated_at DESC`,
-      [Number(userId)]
+      [userId]
     );
 
     res.json({
       chats: result.rows.map(row => ({
         chat_id: row.chat_id,
         title: row.chat_id,
-        messages: row.messages || []
+        messages: row.messages || [],
+        updated_at: row.updated_at
       }))
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Sohbetler alınamadı." });
-  }
-});
+    console.error("HOST sohbet listesi:", err);
 
-// -------------------------
-// HOST: KULLANICI SOHBETİNİ AÇ
-// -------------------------
-
-app.post("/api/admin/users/:id/chats/:chatId/open", requireAdmin, async (req, res) => {
-  try {
-    const userId = req.params.id;
-    const chatId = req.params.chatId;
-
-    if (!validUserId(userId) || !validChatId(chatId)) {
-      return res.status(400).json({
-        error: "Kullanıcı veya sohbet geçersiz."
-      });
-    }
-
-    const user = await pool.query(
-      "SELECT id FROM users WHERE id = $1 AND share_consent = TRUE",
-      [Number(userId)]
-    );
-
-    if (!user.rows.length) {
-      return res.status(403).json({
-        error: "Kullanıcı paylaşım izni vermemiş."
-      });
-    }
-
-    const chat = await pool.query(
-      `SELECT 1 FROM ipon_chat_logs
-       WHERE user_id = $1 AND chat_id = $2`,
-      [Number(userId), chatId]
-    );
-
-    if (!chat.rows.length) {
-      return res.status(404).json({ error: "Sohbet bulunamadı." });
-    }
-
-    const existing = await pool.query(
-      `SELECT id FROM human_chat_sessions
-       WHERE user_id = $1 AND chat_id = $2
-       AND status = 'accepted'
-       ORDER BY created_at DESC LIMIT 1`,
-      [Number(userId), chatId]
-    );
-
-    if (existing.rows.length) {
-      return res.json({
-        sessionId: existing.rows[0].id,
-        status: "accepted"
-      });
-    }
-
-    const created = await pool.query(
-      `INSERT INTO human_chat_sessions (user_id, chat_id, status)
-       VALUES ($1, $2, 'accepted')
-       RETURNING id, status`,
-      [Number(userId), chatId]
-    );
-
-    res.json({
-      sessionId: created.rows[0].id,
-      status: created.rows[0].status
+    res.status(500).json({
+      error: "Sohbetler alınamadı."
     });
-  } catch (err) {
-    console.error("HOST sohbet açma hatası:", err);
-    res.status(500).json({ error: "HOST sohbeti açılamadı." });
   }
 });
 
-// -------------------------
-// KULLANICI: HOST DESTEĞİ İSTE
-// -------------------------
+// HOST: BİR SOHBETİ AÇ
+app.post(
+  "/api/admin/users/:id/chats/:chatId/open",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const userId = req.params.id;
+      const chatId = req.params.chatId;
 
+      if (!validUserId(userId) || !validChatId(chatId)) {
+        return res.status(400).json({
+          error: "Kullanıcı veya sohbet geçersiz."
+        });
+      }
+
+      const user = await pool.query(
+        `SELECT id FROM users
+         WHERE id = $1 AND share_consent = TRUE`,
+        [userId]
+      );
+
+      if (!user.rows.length) {
+        return res.status(403).json({
+          error: "Kullanıcı paylaşım izni vermemiş."
+        });
+      }
+
+      const chat = await pool.query(
+        `SELECT 1 FROM ipon_chat_logs
+         WHERE user_id = $1 AND chat_id = $2`,
+        [userId, chatId]
+      );
+
+      if (!chat.rows.length) {
+        return res.status(404).json({
+          error: "Sohbet bulunamadı."
+        });
+      }
+
+      const existing = await pool.query(
+        `SELECT id, status
+         FROM human_chat_sessions
+         WHERE user_id = $1
+         AND chat_id = $2
+         AND status = 'accepted'
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [userId, chatId]
+      );
+
+      if (existing.rows.length) {
+        return res.json({
+          sessionId: existing.rows[0].id,
+          status: existing.rows[0].status
+        });
+      }
+
+      const created = await pool.query(
+        `INSERT INTO human_chat_sessions
+         (user_id, chat_id, status)
+         VALUES ($1, $2, 'accepted')
+         RETURNING id, status`,
+        [userId, chatId]
+      );
+
+      res.json({
+        sessionId: created.rows[0].id,
+        status: created.rows[0].status
+      });
+    } catch (err) {
+      console.error("HOST sohbet açma:", err);
+
+      res.status(500).json({
+        error: "HOST sohbeti açılamadı."
+      });
+    }
+  }
+);
+
+// KULLANICI: HOST DESTEĞİ İSTE
 app.post("/api/human-chat/request", requireUser, async (req, res) => {
   try {
-    const { chatId } = req.body;
+    const { chatId } = req.body || {};
 
     if (!validChatId(chatId)) {
-      return res.status(400).json({ error: "Sohbet numarası geçersiz." });
+      return res.status(400).json({
+        error: "Sohbet numarası geçersiz."
+      });
     }
 
     const consent = await pool.query(
-      "SELECT share_consent FROM users WHERE id = $1",
+      `SELECT share_consent FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (!consent.rows[0]?.share_consent) {
       return res.status(403).json({
-        error: "Önce HOST desteği ve sohbet paylaşımı izni vermelisin."
+        error: "Önce sohbet paylaşımı izni vermelisin."
       });
     }
 
     const existing = await pool.query(
-      `SELECT id, status FROM human_chat_sessions
-       WHERE user_id = $1 AND chat_id = $2
+      `SELECT id, status
+       FROM human_chat_sessions
+       WHERE user_id = $1
+       AND chat_id = $2
        AND status IN ('pending', 'accepted')
-       ORDER BY created_at DESC LIMIT 1`,
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [req.user.id, chatId]
     );
 
@@ -986,7 +1190,8 @@ app.post("/api/human-chat/request", requireUser, async (req, res) => {
     }
 
     const created = await pool.query(
-      `INSERT INTO human_chat_sessions (user_id, chat_id, status)
+      `INSERT INTO human_chat_sessions
+       (user_id, chat_id, status)
        VALUES ($1, $2, 'pending')
        RETURNING id, status`,
       [req.user.id, chatId]
@@ -997,33 +1202,51 @@ app.post("/api/human-chat/request", requireUser, async (req, res) => {
       status: created.rows[0].status
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "HOST isteği oluşturulamadı." });
+    console.error("HOST destek isteği:", err);
+
+    res.status(500).json({
+      error: "HOST isteği oluşturulamadı."
+    });
   }
 });
 
-// -------------------------
-// KULLANICI: HOST SOHBET DURUMU VE MESAJLAR
-// -------------------------
-
+// KULLANICI: HOST SOHBET DURUMU
 app.get("/api/human-chat/status", requireUser, async (req, res) => {
   try {
     const chatId = req.query.chatId;
 
     if (!validChatId(chatId)) {
-      return res.status(400).json({ error: "Sohbet numarası geçersiz." });
+      return res.status(400).json({
+        error: "Sohbet numarası geçersiz."
+      });
+    }
+
+    const consent = await pool.query(
+      `SELECT share_consent FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+
+    if (!consent.rows[0]?.share_consent) {
+      return res.json({
+        status: "none",
+        messages: []
+      });
     }
 
     const session = await pool.query(
       `SELECT id, status
        FROM human_chat_sessions
        WHERE user_id = $1 AND chat_id = $2
-       ORDER BY created_at DESC LIMIT 1`,
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [req.user.id, chatId]
     );
 
     if (!session.rows.length) {
-      return res.json({ status: "none", messages: [] });
+      return res.json({
+        status: "none",
+        messages: []
+      });
     }
 
     const current = session.rows[0];
@@ -1042,18 +1265,17 @@ app.get("/api/human-chat/status", requireUser, async (req, res) => {
       messages: messages.rows
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "HOST sohbet durumu alınamadı." });
+    console.error("HOST durum:", err);
+
+    res.status(500).json({
+      error: "HOST sohbet durumu alınamadı."
+    });
   }
 });
-
-// -------------------------
 // KULLANICI: HOST'A MESAJ GÖNDER
-// -------------------------
-
 app.post("/api/human-chat/message", requireUser, async (req, res) => {
   try {
-    const { chatId, content } = req.body;
+    const { chatId, content } = req.body || {};
 
     if (
       !validChatId(chatId) ||
@@ -1061,18 +1283,21 @@ app.post("/api/human-chat/message", requireUser, async (req, res) => {
       !content.trim() ||
       content.length > 4000
     ) {
-      return res.status(400).json({ error: "Mesaj geçersiz." });
+      return res.status(400).json({
+        error: "Mesaj geçersiz."
+      });
     }
 
     const session = await pool.query(
-      `SELECT s.id, s.status
+      `SELECT s.id
        FROM human_chat_sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.user_id = $1
        AND s.chat_id = $2
        AND s.status = 'accepted'
        AND u.share_consent = TRUE
-       ORDER BY s.created_at DESC LIMIT 1`,
+       ORDER BY s.created_at DESC
+       LIMIT 1`,
       [req.user.id, chatId]
     );
 
@@ -1083,28 +1308,38 @@ app.post("/api/human-chat/message", requireUser, async (req, res) => {
     }
 
     await pool.query(
-      `INSERT INTO human_chat_messages (session_id, sender, content)
+      `INSERT INTO human_chat_messages
+       (session_id, sender, content)
        VALUES ($1, 'user', $2)`,
       [session.rows[0].id, content.trim()]
     );
 
+    await pool.query(
+      `UPDATE human_chat_sessions
+       SET updated_at = NOW()
+       WHERE id = $1`,
+      [session.rows[0].id]
+    );
+
     res.json({ success: true });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Mesaj gönderilemedi." });
+    console.error("Kullanıcı HOST mesajı:", err);
+
+    res.status(500).json({
+      error: "Mesaj gönderilemedi."
+    });
   }
 });
 
-// -------------------------
 // KULLANICI: HOST SOHBETİNİ BİTİR
-// -------------------------
-
 app.post("/api/human-chat/end", requireUser, async (req, res) => {
   try {
-    const { chatId } = req.body;
+    const { chatId } = req.body || {};
 
     if (!validChatId(chatId)) {
-      return res.status(400).json({ error: "Sohbet numarası geçersiz." });
+      return res.status(400).json({
+        error: "Sohbet numarası geçersiz."
+      });
     }
 
     const result = await pool.query(
@@ -1118,225 +1353,287 @@ app.post("/api/human-chat/end", requireUser, async (req, res) => {
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "Aktif HOST sohbeti bulunamadı." });
-    }
-
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Sohbet bitirilemedi." });
-  }
-});
-
-// -------------------------
-// HOST: DESTEK TALEPLERİ
-// -------------------------
-
-app.get("/api/admin/human-chats", requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT s.id, s.user_id, s.chat_id, s.status, s.created_at,
-              u.username
-       FROM human_chat_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE u.share_consent = TRUE
-       ORDER BY s.created_at DESC
-       LIMIT 100`
-    );
-
-    res.json({ sessions: result.rows });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "HOST talepleri alınamadı." });
-  }
-});
-
-// -------------------------
-// HOST: BİR SOHBETİ GÖRÜNTÜLE
-// -------------------------
-
-app.get("/api/admin/human-chats/:sessionId", requireAdmin, async (req, res) => {
-  try {
-    const id = Number(req.params.sessionId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Geçersiz sohbet." });
-    }
-
-    const session = await pool.query(
-      `SELECT s.id, s.status, s.chat_id, u.username, u.share_consent
-       FROM human_chat_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.id = $1`,
-      [id]
-    );
-
-    if (!session.rows.length || !session.rows[0].share_consent) {
-      return res.status(404).json({
-        error: "Sohbet bulunamadı veya paylaşım izni kapalı."
-      });
-    }
-
-    const messages = await pool.query(
-      `SELECT id, sender, content, created_at
-       FROM human_chat_messages
-       WHERE session_id = $1
-       ORDER BY created_at ASC`,
-      [id]
-    );
-
-    res.json({
-      session: session.rows[0],
-      messages: messages.rows
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Sohbet alınamadı." });
-  }
-});
-
-// -------------------------
-// HOST: SOHBETİ KABUL ET
-// -------------------------
-
-app.post("/api/admin/human-chats/:sessionId/accept", requireAdmin, async (req, res) => {
-  try {
-    const id = Number(req.params.sessionId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Geçersiz sohbet." });
-    }
-
-    const result = await pool.query(
-      `UPDATE human_chat_sessions s
-       SET status = 'accepted', updated_at = NOW()
-       FROM users u
-       WHERE s.id = $1
-       AND s.user_id = u.id
-       AND u.share_consent = TRUE
-       AND s.status = 'pending'
-       RETURNING s.id`,
-      [id]
-    );
-
-    if (!result.rows.length) {
-      return res.status(404).json({
-        error: "Bekleyen talep bulunamadı veya paylaşım izni kapalı."
-      });
-    }
-
-    res.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Talep kabul edilemedi." });
-  }
-});
-
-// -------------------------
-// HOST: YANIT GÖNDER
-// -------------------------
-
-app.post("/api/admin/human-chats/:sessionId/reply", requireAdmin, async (req, res) => {
-  try {
-    const id = Number(req.params.sessionId);
-    const content = req.body.content;
-
-    if (
-      !Number.isSafeInteger(id) ||
-      id <= 0 ||
-      typeof content !== "string" ||
-      !content.trim() ||
-      content.length > 4000
-    ) {
-      return res.status(400).json({ error: "Yanıt geçersiz." });
-    }
-
-    const session = await pool.query(
-      `SELECT s.id
-       FROM human_chat_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.id = $1
-       AND s.status = 'accepted'
-       AND u.share_consent = TRUE`,
-      [id]
-    );
-
-    if (!session.rows.length) {
       return res.status(404).json({
         error: "Aktif HOST sohbeti bulunamadı."
       });
     }
 
-    await pool.query(
-      `INSERT INTO human_chat_messages (session_id, sender, content)
-       VALUES ($1, 'host', $2)`,
-      [id, content.trim()]
-    );
-
     res.json({ success: true });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "HOST yanıtı gönderilemedi." });
+    console.error("HOST sohbetini bitirme:", err);
+
+    res.status(500).json({
+      error: "Sohbet bitirilemedi."
+    });
   }
 });
 
-// -------------------------
-// HOST: SOHBETİ KAPAT
-// -------------------------
-
-app.post("/api/admin/human-chats/:sessionId/close", requireAdmin, async (req, res) => {
+// HOST: DESTEK TALEPLERİ
+app.get("/api/admin/human-chats", requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params.sessionId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Geçersiz sohbet." });
-    }
-
     const result = await pool.query(
-      `UPDATE human_chat_sessions
-       SET status = 'closed', updated_at = NOW()
-       WHERE id = $1
-       AND status IN ('pending', 'accepted')
-       RETURNING id`,
-      [id]
+      `SELECT
+         s.id,
+         s.user_id,
+         s.chat_id,
+         s.status,
+         s.created_at,
+         s.updated_at,
+         u.username
+       FROM human_chat_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE u.share_consent = TRUE
+       ORDER BY s.updated_at DESC
+       LIMIT 100`
     );
 
-    if (!result.rows.length) {
-      return res.status(404).json({ error: "Aktif sohbet bulunamadı." });
-    }
-
-    res.json({ success: true });
+    res.json({
+      sessions: result.rows
+    });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Sohbet kapatılamadı." });
+    console.error("HOST talepleri:", err);
+
+    res.status(500).json({
+      error: "HOST talepleri alınamadı."
+    });
   }
 });
 
-// -------------------------
-// ANA SAYFA
-// -------------------------
+// HOST: DESTEK SOHBETİNİ GÖRÜNTÜLE
+app.get(
+  "/api/admin/human-chats/:sessionId",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = Number(req.params.sessionId);
 
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({
+          error: "Geçersiz sohbet."
+        });
+      }
+
+      const session = await pool.query(
+        `SELECT
+           s.id,
+           s.status,
+           s.chat_id,
+           u.username,
+           u.share_consent
+         FROM human_chat_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.id = $1`,
+        [id]
+      );
+
+      if (
+        !session.rows.length ||
+        !session.rows[0].share_consent
+      ) {
+        return res.status(404).json({
+          error: "Sohbet bulunamadı veya paylaşım izni kapalı."
+        });
+      }
+
+      const messages = await pool.query(
+        `SELECT id, sender, content, created_at
+         FROM human_chat_messages
+         WHERE session_id = $1
+         ORDER BY created_at ASC`,
+        [id]
+      );
+
+      res.json({
+        session: session.rows[0],
+        messages: messages.rows
+      });
+    } catch (err) {
+      console.error("HOST sohbet detayı:", err);
+
+      res.status(500).json({
+        error: "Sohbet alınamadı."
+      });
+    }
+  }
+);
+
+// HOST: TALEBİ KABUL ET
+app.post(
+  "/api/admin/human-chats/:sessionId/accept",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = Number(req.params.sessionId);
+
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({
+          error: "Geçersiz sohbet."
+        });
+      }
+
+      const result = await pool.query(
+        `UPDATE human_chat_sessions s
+         SET status = 'accepted', updated_at = NOW()
+         FROM users u
+         WHERE s.id = $1
+         AND s.user_id = u.id
+         AND u.share_consent = TRUE
+         AND s.status = 'pending'
+         RETURNING s.id`,
+        [id]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          error: "Bekleyen talep bulunamadı veya paylaşım izni kapalı."
+        });
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("HOST talep kabul:", err);
+
+      res.status(500).json({
+        error: "Talep kabul edilemedi."
+      });
+    }
+  }
+);
+
+// HOST: KULLANICIYA YANIT VER
+app.post(
+  "/api/admin/human-chats/:sessionId/reply",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = Number(req.params.sessionId);
+      const content = req.body?.content;
+
+      if (
+        !Number.isSafeInteger(id) ||
+        id <= 0 ||
+        typeof content !== "string" ||
+        !content.trim() ||
+        content.length > 4000
+      ) {
+        return res.status(400).json({
+          error: "Yanıt geçersiz."
+        });
+      }
+
+      const session = await pool.query(
+        `SELECT s.id
+         FROM human_chat_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.id = $1
+         AND s.status = 'accepted'
+         AND u.share_consent = TRUE`,
+        [id]
+      );
+
+      if (!session.rows.length) {
+        return res.status(404).json({
+          error: "Aktif HOST sohbeti bulunamadı."
+        });
+      }
+
+      await pool.query(
+        `INSERT INTO human_chat_messages
+         (session_id, sender, content)
+         VALUES ($1, 'host', $2)`,
+        [id, content.trim()]
+      );
+
+      await pool.query(
+        `UPDATE human_chat_sessions
+         SET updated_at = NOW()
+         WHERE id = $1`,
+        [id]
+      );
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("HOST yanıtı:", err);
+
+      res.status(500).json({
+        error: "HOST yanıtı gönderilemedi."
+      });
+    }
+  }
+);
+
+// HOST: SOHBETİ KAPAT
+app.post(
+  "/api/admin/human-chats/:sessionId/close",
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = Number(req.params.sessionId);
+
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({
+          error: "Geçersiz sohbet."
+        });
+      }
+
+      const result = await pool.query(
+        `UPDATE human_chat_sessions
+         SET status = 'closed', updated_at = NOW()
+         WHERE id = $1
+         AND status IN ('pending', 'accepted')
+         RETURNING id`,
+        [id]
+      );
+
+      if (!result.rows.length) {
+        return res.status(404).json({
+          error: "Aktif sohbet bulunamadı."
+        });
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("HOST sohbet kapatma:", err);
+
+      res.status(500).json({
+        error: "Sohbet kapatılamadı."
+      });
+    }
+  }
+);
+
+// ANA SAYFA
 app.get("/", (req, res) => {
   res.sendFile("index.html", {
     root: process.cwd()
   });
 });
 
-// -------------------------
-// HATA YAKALAMA
-// -------------------------
-
-app.use((err, req, res, next) => {
-  console.error("Sunucu hatası:", err);
-  res.status(500).json({
-    error: "Sunucuda beklenmeyen bir hata oluştu."
+// BULUNAMAYAN ADRESLER
+app.use((req, res) => {
+  res.status(404).json({
+    error: "İstenen adres bulunamadı."
   });
 });
 
-// -------------------------
-// SUNUCUYU BAŞLAT
-// -------------------------
+// HATA YÖNETİMİ
+app.use((err, req, res, next) => {
+  console.error("Sunucu hatası:", err);
 
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const status = err.status === 413 ? 413 : 500;
+
+  res.status(status).json({
+    error: status === 413
+      ? "Gönderilen dosya çok büyük."
+      : "Sunucuda beklenmeyen bir hata oluştu."
+  });
+});
+
+// SUNUCUYU BAŞLAT
 async function startServer() {
   try {
     await setupDatabase();
@@ -1344,6 +1641,8 @@ async function startServer() {
     app.listen(PORT, "0.0.0.0", () => {
       console.log("IPON AI hazır!");
       console.log("Port:", PORT);
+      console.log("Metin modeli:", TEXT_MODEL);
+      console.log("Görsel modeli:", VISION_MODEL);
     });
   } catch (err) {
     console.error("Sunucu başlatılamadı:", err);
