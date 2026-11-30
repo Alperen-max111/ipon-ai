@@ -2251,56 +2251,433 @@ $("voiceButton").onclick=openVoiceChat;
 $("voiceClose").onclick=closeVoiceChat;
 $("voiceExit").onclick=closeVoiceChat;
 $("voiceMic").onclick=startVoiceRecognition;
-// IPON AI AYARLAR AÇMA VE KAPATMA
-const settingsModal = $("settingsModal");
 
+// IPON AI GELİŞMİŞ AYARLAR SİSTEMİ
+const settingsModal = $("settingsModal");
+const settingsContent = $("settingsContent");
+
+const themeList = [
+  ["midnight","🌌 Midnight","#101522"],
+  ["ocean","🌊 Ocean","#071c2c"],
+  ["forest","🌲 Forest","#102219"],
+  ["sunset","🌅 Sunset","#281522"],
+  ["rose","🌹 Rose","#2a1422"],
+  ["lavender","💜 Lavender","#21172f"],
+  ["ice","🧊 Ice","#14232d"],
+  ["ruby","💎 Ruby","#260f18"],
+  ["gold","👑 Gold","#241d10"],
+  ["neon","💚 Neon","#090d16"],
+  ["matrix","💻 Matrix","#06140b"],
+  ["cherry","🍒 Cherry","#25101c"],
+  ["coffee","☕ Coffee","#211812"],
+  ["slate","🌫️ Slate","#171c24"],
+  ["sky","☁️ Sky","#10243a"],
+  ["amethyst","🔮 Amethyst","#1b102c"],
+  ["copper","🟤 Copper","#241914"],
+  ["light","☀️ Light","#f1f3f9"]
+];
+
+const defaultSettings = {
+  theme: localStorage.getItem("ipon_theme") || "midnight",
+  voiceRate: 1,
+  voiceVolume: 1,
+  voiceName: "",
+  aiStyle: "normal",
+  aiTone: "friendly",
+  enterToSend: true,
+  showTimestamps: false,
+  imageRatio: "square",
+  imageQuality: "standard",
+  musicGenre: "pop",
+  musicTempo: "medium",
+  musicLength: "60",
+  codeLanguage: "javascript",
+  codeExplanation: true,
+  defaultCodeMode: false
+};
+
+let iponSettings = {...defaultSettings};
+
+try {
+  const saved = JSON.parse(localStorage.getItem("ipon_settings") || "{}");
+  iponSettings = {...defaultSettings, ...saved};
+} catch (error) {
+  console.warn("Ayarlar yüklenemedi:", error);
+}
+
+function saveSettings() {
+  localStorage.setItem("ipon_settings", JSON.stringify(iponSettings));
+}
+
+function settingGroup(title, description, content) {
+  return `
+    <div class="setting-group">
+      <h3>${title}</h3>
+      <p>${description}</p>
+      ${content}
+    </div>
+  `;
+}
+
+function settingSelect(label, key, options) {
+  return `
+    <div class="setting-control">
+      <label>${label}</label>
+      <select data-setting-key="${key}">
+        ${options.map(option => `
+          <option value="${option[0]}" ${iponSettings[key] === option[0] ? "selected" : ""}>
+            ${option[1]}
+          </option>
+        `).join("")}
+      </select>
+    </div>
+  `;
+}
+
+function settingRange(label, key, min, max, step, unit) {
+  return `
+    <div class="setting-control">
+      <label>${label}</label>
+      <span>
+        <input type="range"
+          data-setting-key="${key}"
+          min="${min}" max="${max}" step="${step}"
+          value="${iponSettings[key]}">
+        <b data-range-value="${key}">${iponSettings[key]}${unit}</b>
+      </span>
+    </div>
+  `;
+}
+
+function settingCheckbox(label, key, description) {
+  return `
+    <div class="setting-control">
+      <label>${label}</label>
+      <input type="checkbox"
+        data-setting-key="${key}"
+        ${iponSettings[key] ? "checked" : ""}>
+    </div>
+    <p>${description}</p>
+  `;
+}
+
+function showSettingsPage(page) {
+  document.querySelectorAll(".settings-menu button").forEach(button => {
+    button.classList.toggle("active", button.dataset.setting === page);
+  });
+
+  let html = "";
+
+  if (page === "appearance") {
+    html = `
+      <h2>🎨 Görünüm</h2>
+      <p class="setting-description">IPON AI'nin görünümünü kendi tercihlerine göre düzenle.</p>
+      ${settingGroup("Tema seçimi", "18 farklı temadan birini seçebilirsin.", `
+        <div class="theme-grid">
+          ${themeList.map(theme => `
+            <button type="button"
+              class="theme-option ${iponSettings.theme === theme[0] ? "selected" : ""}"
+              data-theme-choice="${theme[0]}"
+              style="background:${theme[2]};color:${theme[0] === "light" ? "#202638" : "white"}">
+              <span>${theme[1]}</span>
+              <small>${iponSettings.theme === theme[0] ? "✓ Seçili" : "Temayı uygula"}</small>
+            </button>
+          `).join("")}
+        </div>
+      `)}
+      ${settingGroup("Görünüm bilgisi", "Seçtiğin tema otomatik olarak kaydedilir.", `
+        <p>Aktif tema: <b>${themeList.find(t => t[0] === iponSettings.theme)?.[1] || "Midnight"}</b></p>
+      `)}
+    `;
+  }
+
+  else if (page === "sound") {
+    html = `
+      <h2>🎙️ Ses ayarları</h2>
+      <p class="setting-description">IPON AI'nin sesli yanıtlarını düzenle.</p>
+      ${settingGroup("Ses seçimi", "Tarayıcının desteklediği seslerden birini seç.", `
+        <div class="setting-control">
+          <label>Konuşma sesi</label>
+          <select id="iponVoiceSelect">
+            <option value="">Varsayılan Türkçe ses</option>
+          </select>
+        </div>
+      `)}
+      ${settingGroup("Konuşma hızı", "Sesin ne kadar hızlı konuşacağını belirle.", settingRange("Hız", "voiceRate", 0.5, 2, 0.1, "x"))}
+      ${settingGroup("Ses seviyesi", "Sesli yanıtın seviyesini ayarla.", settingRange("Ses", "voiceVolume", 0, 1, 0.1, ""))}
+      <button type="button" id="testVoiceButton">🔊 Ses testi</button>
+    `;
+  }
+
+  else if (page === "ai") {
+    html = `
+      <h2>🧠 AI tercihleri</h2>
+      <p class="setting-description">IPON AI'nin yanıtlarını nasıl sunmasını istediğini seç.</p>
+      ${settingGroup("Yanıt uzunluğu", "Yanıtların ne kadar ayrıntılı olacağını belirle.", settingSelect("Yanıt tarzı", "aiStyle", [
+        ["normal","Dengeli"],
+        ["short","Kısa ve net"],
+        ["detailed","Detaylı"]
+      ]))}
+      ${settingGroup("Konuşma tonu", "Yanıtların konuşma tarzını seç.", settingSelect("Ton", "aiTone", [
+        ["friendly","Samimi"],
+        ["formal","Resmî"],
+        ["casual","Günlük"],
+        ["educational","Öğretici"]
+      ]))}
+      <p>Bu tercihler şu anda cihazında kaydedilir. AI yanıtlarına uygulanmaları için sunucu tarafında da bağlantı kurulması gerekir.</p>
+    `;
+  }
+
+  else if (page === "chat") {
+    html = `
+      <h2>💬 Sohbet ayarları</h2>
+      <p class="setting-description">Sohbet kullanımını düzenle.</p>
+      ${settingGroup("Mesaj gönderme", "Enter tuşuyla mesaj gönderme davranışını seç.", settingCheckbox("Enter ile mesaj gönder", "enterToSend", "Kapalı olduğunda Enter yeni satır davranışını korur."))}
+      ${settingGroup("Zaman bilgisi", "Mesajlarda saat gösterme tercihi.", settingCheckbox("Zaman damgalarını göster", "showTimestamps", "Bu tercih kaydedilir; mevcut mesaj görünümüne henüz bağlanmamıştır."))}
+      ${settingGroup("Sohbet geçmişi", "Sohbetlerini sol taraftaki geçmiş bölümünden yönetebilirsin.", `
+        <p>Sohbet silme işlemleri mevcut sohbet geçmişi bölümünden yapılır.</p>
+      `)}
+    `;
+  }
+
+  else if (page === "image") {
+    html = `
+      <h2>🖼️ Görsel tercihleri</h2>
+      <p class="setting-description">Görsellerle ilgili tercihlerini kaydet.</p>
+      ${settingGroup("Görsel oranı", "Tercih ettiğin görsel biçimini seç.", settingSelect("Oran", "imageRatio", [
+        ["square","Kare"],
+        ["landscape","Yatay"],
+        ["portrait","Dikey"]
+      ]))}
+      ${settingGroup("Görsel kalitesi", "Tercih ettiğin kaliteyi belirle.", settingSelect("Kalite", "imageQuality", [
+        ["standard","Standart"],
+        ["high","Yüksek"],
+        ["maximum","En yüksek"]
+      ]))}
+      <p>Bu tercihler kaydedilir. Sunucuda şu anda görsel oluşturma servisi bulunmadığından henüz görsel üretimini değiştirmez.</p>
+    `;
+  }
+
+  else if (page === "music") {
+    html = `
+      <h2>🎵 Müzik tercihleri</h2>
+      <p class="setting-description">Müzik tercihlerini belirle.</p>
+      ${settingGroup("Müzik türü", "Tercih ettiğin türü seç.", settingSelect("Tür", "musicGenre", [
+        ["pop","Pop"],
+        ["rock","Rock"],
+        ["electronic","Elektronik"],
+        ["classical","Klasik"],
+        ["lofi","Lo-fi"],
+        ["jazz","Jazz"]
+      ]))}
+      ${settingGroup("Tempo", "Müziğin hız tercihini seç.", settingSelect("Tempo", "musicTempo", [
+        ["slow","Yavaş"],
+        ["medium","Orta"],
+        ["fast","Hızlı"]
+      ]))}
+      ${settingGroup("Süre", "Tercih ettiğin müzik süresini seç.", settingSelect("Süre", "musicLength", [
+        ["30","30 saniye"],
+        ["60","1 dakika"],
+        ["120","2 dakika"],
+        ["180","3 dakika"]
+      ]))}
+      <p>Bu tercihler kaydedilir; müzik oluşturma özelliği sunucuda henüz bulunmuyor.</p>
+    `;
+  }
+
+  else if (page === "code") {
+    html = `
+      <h2>💻 Kod ayarları</h2>
+      <p class="setting-description">Kodlama deneyimini düzenle.</p>
+      ${settingGroup("Varsayılan programlama dili", "Kod örneklerinde tercih ettiğin dili seç.", settingSelect("Dil", "codeLanguage", [
+        ["javascript","JavaScript"],
+        ["python","Python"],
+        ["html","HTML"],
+        ["css","CSS"],
+        ["java","Java"],
+        ["cpp","C++"],
+        ["csharp","C#"]
+      ]))}
+      ${settingGroup("Kod açıklamaları", "Kodların yanında açıklama isteyip istemediğini seç.", settingCheckbox("Kodları açıkla", "codeExplanation", "Açık olduğunda kodların açıklanmasını tercih ettiğini kaydeder."))}
+      ${settingGroup("Kod modu", "Kod modunu varsayılan olarak etkinleştirmek için seç.", settingCheckbox("Varsayılan kod modu", "defaultCodeMode", "Bu tercih kaydedilir; sohbet moduna otomatik uygulanması için ayrıca bağlantı gerekir."))}
+    `;
+  }
+
+  else if (page === "account") {
+    html = `
+      <h2>👤 Hesap</h2>
+      <p class="setting-description">Hesap bilgilerini görüntüle.</p>
+      <div class="setting-group">
+        <h3>Kullanıcı bilgileri</h3>
+        <p>Kullanıcı adı: <b id="settingsUsername"></b></p>
+        <p>Oturum: <b>${userToken ? "Açık" : "Kapalı"}</b></p>
+      </div>
+      <p>Hesabından çıkmak için uygulamadaki Çıkış Yap düğmesini kullanabilirsin.</p>
+    `;
+  }
+
+  else if (page === "identity") {
+    html = `
+      <h2>🤖 Kiminle konuşuyorum?</h2>
+      <p class="setting-description">IPON AI hakkında.</p>
+      <div class="setting-group">
+        <h3>Ben IPON AI'yım.</h3>
+        <p>Türkçe sohbet edebilen, soruları yanıtlayan ve fikir geliştirmene yardımcı olan bir yapay zekâ asistanıyım.</p>
+        <p>Yanıtlarım yapay zekâ tarafından oluşturulur. Hata yapabilirim; önemli bilgileri kontrol etmeni öneririm.</p>
+      </div>
+    `;
+  }
+
+  else if (page === "host") {
+    html = `
+      <h2>🛠️ HOST</h2>
+      <p class="setting-description">HOST desteği ve gizlilik bilgileri.</p>
+      <div class="setting-group">
+        <h3>HOST desteği</h3>
+        <p>Bir konuda insan desteğine ihtiyaç duyarsan sohbet ekranındaki HOST desteği iste düğmesini kullanabilirsin.</p>
+      </div>
+      <div class="setting-group">
+        <h3>Gizlilik</h3>
+        <p>Sohbet paylaşım iznini uygulamanın gizlilik bölümünden yönetebilirsin.</p>
+      </div>
+    `;
+  }
+
+  settingsContent.innerHTML = html;
+
+  // Tema seçimi
+  settingsContent.querySelectorAll("[data-theme-choice]").forEach(button => {
+    button.onclick = () => {
+      iponSettings.theme = button.dataset.themeChoice;
+      setTheme(iponSettings.theme);
+      saveSettings();
+      showSettingsPage("appearance");
+    };
+  });
+
+  // Diğer ayar kontrolleri
+  settingsContent.querySelectorAll("[data-setting-key]").forEach(control => {
+    const key = control.dataset.settingKey;
+    const update = () => {
+      iponSettings[key] = control.type === "checkbox"
+        ? control.checked
+        : control.type === "range"
+          ? Number(control.value)
+          : control.value;
+
+      saveSettings();
+
+      const output = settingsContent.querySelector(`[data-range-value="${key}"]`);
+      if (output) {
+        output.textContent = control.value +
+          (key === "voiceRate" ? "x" : "");
+      }
+    };
+
+    control.addEventListener("input", update);
+    control.addEventListener("change", update);
+  });
+
+  // Tarayıcı seslerini yükle
+  if (page === "sound") {
+    const voiceSelect = $("iponVoiceSelect");
+
+    function loadVoices() {
+      const voices = speechSynthesis.getVoices();
+      voiceSelect.innerHTML = '<option value="">Varsayılan Türkçe ses</option>';
+
+      voices.forEach((voice, index) => {
+        const option = document.createElement("option");
+        option.value = voice.name;
+        option.textContent = voice.name + " (" + voice.lang + ")";
+        if (voice.name === iponSettings.voiceName) option.selected = true;
+        voiceSelect.appendChild(option);
+      });
+    }
+
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+
+    voiceSelect.onchange = () => {
+      iponSettings.voiceName = voiceSelect.value;
+      saveSettings();
+    };
+
+    $("testVoiceButton").onclick = () => {
+      speakIPON("Merhaba! Ben IPON AI. Ses ayarların çalışıyor.");
+    };
+  }
+
+  // Hesap bilgisi
+  if (page === "account") {
+    $("settingsUsername").textContent = userInfo?.username || "Bilinmiyor";
+  }
+}
+
+// Ayarlar penceresi
 $("settingsButton").onclick = () => {
   settingsModal.style.display = "flex";
+  showSettingsPage("appearance");
 };
 
 $("settingsClose").onclick = () => {
   settingsModal.style.display = "none";
 };
 
-settingsModal.onclick = (e) => {
-  if (e.target === settingsModal) {
+settingsModal.onclick = event => {
+  if (event.target === settingsModal) {
     settingsModal.style.display = "none";
   }
 };
-  // AYARLAR KATEGORİLERİ
-const settingsPages = {
-  appearance: ["🎨 Görünüm", "Tema, renk ve arka plan tercihlerini buradan düzenleyebilirsin."],
-  sound: ["🎙️ Ses", "Ses seçimi, konuşma hızı ve ses seviyesini buradan ayarlayabilirsin."],
-  ai: ["🧠 AI", "IPON'un yanıt tarzını ve davranışını buradan belirleyebilirsin."],
-  chat: ["💬 Sohbet", "Sohbet tercihlerini ve geçmişini buradan yönetebilirsin."],
-  image: ["🖼️ Görsel", "Görsel oluşturma tercihlerini buradan düzenleyebilirsin."],
-  music: ["🎵 Müzik", "Müzik oluşturma tercihlerini buradan düzenleyebilirsin."],
-  code: ["💻 Kod", "Kod modu tercihlerini buradan düzenleyebilirsin."],
-  account: ["👤 Hesap", "Profil ve hesap bilgilerini buradan görüntüleyebilirsin."],
-  identity: ["🤖 Kiminle konuşuyorum?", "IPON AI'ın kimliğini ve konuşma karakterini buradan tanıyabilirsin."],
-  host: ["🛠️ HOST", "HOST desteği ve yönetim özelliklerine buradan ulaşabilirsin."]
-};
-
-function showSettingsPage(page) {
-  const data = settingsPages[page];
-  if (!data) return;
-
-  document.querySelectorAll(".settings-menu button").forEach(button => {
-    button.classList.toggle("active", button.dataset.setting === page);
-  });
-
-  $("settingsContent").innerHTML = `
-    <h2>${data[0]}</h2>
-    <p><b>Ne işe yarayacak?</b></p>
-    <p>${data[1]}</p>
-  `;
-}
 
 document.querySelectorAll(".settings-menu button").forEach(button => {
   button.onclick = () => showSettingsPage(button.dataset.setting);
 });
 
+// Tema başlangıcı
+setTheme(iponSettings.theme);
+
+// Enter ile gönderme tercihi
+$("message").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && iponSettings.enterToSend) {
+    event.preventDefault();
+    $("chatForm").requestSubmit();
+  }
+});
+
+// Ses ayarlarını sesli yanıta uygula
+const originalSpeakIPON = speakIPON;
+speakIPON = function(text) {
+  if (!("speechSynthesis" in window)) return;
+
+  speechSynthesis.cancel();
+
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "tr-TR";
+  speech.rate = iponSettings.voiceRate;
+  speech.volume = iponSettings.voiceVolume;
+
+  const voices = speechSynthesis.getVoices();
+  const selectedVoice = voices.find(v => v.name === iponSettings.voiceName);
+  if (selectedVoice) speech.voice = selectedVoice;
+
+  speech.onstart = () => {
+    $("voiceStatus").textContent = "IPON AI KONUŞUYOR";
+    $("voiceTranscript").textContent = text;
+  };
+
+  speech.onend = () => {
+    if ($("voiceScreen").classList.contains("open")) {
+      $("voiceStatus").textContent = "IPON AI SESLİ MOD";
+      $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+    }
+  };
+
+  speechSynthesis.speak(speech);
+};
+
 showSettingsPage("appearance");
+
 // BAŞLAT
 checkSession();
 </script>
