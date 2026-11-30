@@ -2732,6 +2732,7 @@ speakIPON = async function(text) {
     console.error("IPON ses hatası:", error);
     $("voiceStatus").textContent = "SES HATASI";
     $("voiceTranscript").textContent = error.message;
+    alert("IPON ses hatası: " + error.message);
   }
 };
 showSettingsPage("appearance");
