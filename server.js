@@ -254,7 +254,24 @@ function safeImageData(image) {
   };
 }
 
+
 async function groqChat(messages, options = {}) {
+  const requestBody = {
+    model: options.model || TEXT_MODEL,
+    messages,
+    max_completion_tokens: options.maxTokens || 1400,
+    temperature: options.temperature ?? 0.7
+  };
+
+  if (
+    options.webSearch &&
+    (options.model || TEXT_MODEL) === TEXT_MODEL
+  ) {
+    requestBody.tools = [
+      { type: "browser_search" }
+    ];
+  }
+
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
     {
@@ -263,12 +280,7 @@ async function groqChat(messages, options = {}) {
         Authorization: `Bearer ${GROQ_API_KEY}`,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        model: options.model || TEXT_MODEL,
-        messages,
-        max_completion_tokens: options.maxTokens || 1400,
-        temperature: options.temperature ?? 0.7
-      })
+      body: JSON.stringify(requestBody)
     }
   );
 
