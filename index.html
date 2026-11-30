@@ -697,6 +697,36 @@ body[data-theme] .auth-logo{
  #settingsContent{padding:14px}
  .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+  /* IPON SESLİ MOD ANİMASYONU */
+#voiceOrb{
+ animation:none;
+}
+
+#voiceOrb::before,
+#voiceOrb::after{
+ animation-play-state:paused;
+}
+
+#voiceOrb.listening::before,
+#voiceOrb.listening::after{
+ animation-play-state:running;
+}
+
+#voiceOrb.listening #voiceLogo{
+ animation:iponTextVibrate .16s linear infinite;
+}
+
+#voiceMic.listening{
+ animation:none;
+}
+
+@keyframes iponTextVibrate{
+ 0%{transform:translate(0,0) rotate(0deg)}
+ 25%{transform:translate(0.5px,-0.5px) rotate(-0.4deg)}
+ 50%{transform:translate(-0.5px,0.5px) rotate(0.4deg)}
+ 75%{transform:translate(0.5px,0.5px) rotate(-0.3deg)}
+ 100%{transform:translate(0,0) rotate(0deg)}
+}
 </style>
 </head>
 
@@ -2245,6 +2275,7 @@ async function startVoiceRecognition(){
 
   voiceListening=true;
   $("voiceMic").classList.add("listening");
+   $("voiceOrb").classList.add("listening");
   $("voiceStatus").textContent="SENİ DİNLİYORUM...";
   $("voiceTranscript").textContent="Konuşabilirsin. Bitirince mikrofona tekrar bas.";
 
@@ -2255,6 +2286,7 @@ async function startVoiceRecognition(){
   voiceStream?.getTracks().forEach(track=>track.stop());
   voiceStream=null;
   $("voiceMic").classList.remove("listening");
+   $("voiceOrb").classList.remove("listening");
   $("voiceStatus").textContent="MİKROFON HATASI";
   $("voiceTranscript").textContent=error.message;
  }
