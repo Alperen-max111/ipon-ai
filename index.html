@@ -2645,37 +2645,70 @@ $("message").addEventListener("keydown", event => {
   }
 });
 
-// Ses ayarlarını sesli yanıta uygula
-const originalSpeakIPON = speakIPON;
-speakIPON = function(text) {
-  if (!("speechSynthesis" in window)) return;
+// ELEVENLABS SESLENDİRME
+let iponAudio = null;
 
-  speechSynthesis.cancel();
-
-  const speech = new SpeechSynthesisUtterance(text);
-  speech.lang = "tr-TR";
-  speech.rate = iponSettings.voiceRate;
-  speech.volume = iponSettings.voiceVolume;
-
-  const voices = speechSynthesis.getVoices();
-  const selectedVoice = voices.find(v => v.name === iponSettings.voiceName);
-  if (selectedVoice) speech.voice = selectedVoice;
-
-  speech.onstart = () => {
-    $("voiceStatus").textContent = "IPON AI KONUŞUYOR";
-    $("voiceTranscript").textContent = text;
-  };
-
-  speech.onend = () => {
-    if ($("voiceScreen").classList.contains("open")) {
-      $("voiceStatus").textContent = "IPON AI SESLİ MOD";
-      $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+speakIPON = async function(text) {
+  try {
+    if (iponAudio) {
+      iponAudio.pause();
+      iponAudio = null;
     }
-  };
 
-  speechSynthesis.speak(speech);
+    $("voiceStatus").textContent = "IPON SES HAZIRLIYOR...";
+    $("voiceTranscript").textContent = text;
+
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + userToken
+      },
+      body: JSON.stringify({
+        text: text,
+        voiceId: "JBFqnCBsd6RMkjVDRZzb"
+      })
+    });
+
+    if (!response.ok) {
+      let error = "ElevenLabs bağlantı hatası.";
+      try {
+        const data = await response.json();
+        error = data.error || error;
+      } catch {}
+      throw new Error(error);
+    }
+
+    const audioBlob = await response.blob();
+    const audioUrl = URL.createObjectURL(audioBlob);
+
+    iponAudio = new Audio(audioUrl);
+    iponAudio.volume = Math.max(0, Math.min(1, iponSettings.voiceVolume));
+    iponAudio.playbackRate = Math.max(0.5, Math.min(2, iponSettings.voiceRate));
+
+    iponAudio.onplay = () => {
+      $("voiceStatus").textContent = "IPON AI KONUŞUYOR";
+    };
+
+    iponAudio.onended = () => {
+      URL.revokeObjectURL(audioUrl);
+      iponAudio = null;
+
+      if ($("voiceScreen").classList.contains("open")) {
+        $("voiceStatus").textContent = "IPON AI SESLİ MOD";
+        $("voiceTranscript").textContent =
+          "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+      }
+    };
+
+    await iponAudio.play();
+
+  } catch (error) {
+    console.error("IPON ses hatası:", error);
+    $("voiceStatus").textContent = "SES HATASI";
+    $("voiceTranscript").textContent = error.message;
+  }
 };
-
 showSettingsPage("appearance");
 
 // BAŞLAT
