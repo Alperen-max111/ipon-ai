@@ -2628,9 +2628,9 @@ function showSettingsPage(page) {
       saveSettings();
     };
 
-    $("testVoiceButton").onclick = () => {
-      speakIPON("Merhaba! Ben IPON AI. Ses ayarların çalışıyor.");
-    };
+   $("testVoiceButton").onclick = async () => {
+  await speakIPON("Merhaba! Ben IPON AI. Ses ayarların çalışıyor.");
+};
   }
 
   // Hesap bilgisi
