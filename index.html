@@ -2143,29 +2143,17 @@ function openVoiceChat(){
  $("voiceButton").classList.add("active");
 }
 
-function closeVoiceChat(){
- stopVoiceRecognition();
-
- voiceMode=false;
-
- if("speechSynthesis" in window){
-  window.speechSynthesis.cancel();
+function stopVoiceRecognition(){
+ if(voiceRecorder && voiceRecorder.state === "recording"){
+  voiceRecorder.stop();
  }
 
- $("voiceScreen").classList.remove("open");
- $("voiceStatus").textContent="IPON AI SESLİ MOD";
- $("voiceTranscript").textContent="Konuşmak için mikrofon düğmesine bas.";
- $("voiceButton").classList.remove("active");
-}
-
-function stopVoiceRecognition(){
  if(voiceRecognition){
   try{
    voiceRecognition.stop();
   }catch(error){}
  }
 
- voiceListening=false;
  $("voiceMic").classList.remove("listening");
 }
 
