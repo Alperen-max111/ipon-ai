@@ -425,12 +425,22 @@ async function setupDatabase() {
 
   const idType = idInfo.rows[0]?.udt_name;
 
-  const allowedTypes = {
-    int2: "SMALLINT",
-    int4: "INTEGER",
-    int8: "BIGINT",
-    uuid: "UUID"
-  };
+ const allowedTypes = {
+  int2: "SMALLINT",
+  int4: "INTEGER",
+  int8: "BIGINT",
+  uuid: "UUID",
+  text: "TEXT",
+  varchar: "VARCHAR"
+};
+
+USER_ID_SQL_TYPE = allowedTypes[idType];
+
+if (!USER_ID_SQL_TYPE) {
+  throw new Error(
+    `users.id desteklenmeyen veri tipi: ${idType || "bilinmiyor"}`
+  );
+}
 
   USER_ID_SQL_TYPE = allowedTypes[idType] || "BIGINT";
 
