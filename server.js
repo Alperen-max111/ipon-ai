@@ -838,6 +838,76 @@ app.post("/api/chat", requireUser, async (req, res) => {
   }
 });
 
+// ELEVENLABS - YAZIYI SESE ÇEVİRME
+app.post("/api/tts", requireUser, async (req, res) => {
+  try {
+    if (!ELEVENLABS_API_KEY) {
+      return res.status(503).json({
+        error: "ElevenLabs API anahtarı tanımlanmamış."
+      });
+    }
+
+    const { text, voiceId } = req.body || {};
+
+    if (
+      typeof text !== "string" ||
+      !text.trim() ||
+      text.length > 3000
+    ) {
+      return res.status(400).json({
+        error: "Seslendirilecek metin geçersiz."
+      });
+    }
+
+    const selectedVoice =
+      typeof voiceId === "string" && voiceId.trim()
+        ? voiceId.trim()
+        : "JBFqnCBsd6RMkjVDRZzb";
+
+    const response = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(selectedVoice)}`,
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+          text: text.trim(),
+          model_id: "eleven_multilingual_v2",
+          voice_settings: {
+            stability: 0.5,
+            similarity_boost: 0.75
+          }
+        })
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("ElevenLabs hatası:", response.status, errorText);
+
+      return res.status(502).json({
+        error: "ElevenLabs seslendirme yapamadı."
+      });
+    }
+
+    const audio = Buffer.from(await response.arrayBuffer());
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Length", audio.length);
+    res.send(audio);
+
+  } catch (err) {
+    console.error("ElevenLabs TTS:", err);
+
+    res.status(500).json({
+      error: "Seslendirme sırasında hata oluştu."
+    });
+  }
+});
+
 // SESİ YAZIYA ÇEVİRME
 app.post("/api/transcribe", requireUser, async (req, res) => {
   try {
