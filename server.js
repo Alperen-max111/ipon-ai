@@ -344,7 +344,12 @@ DAVRANIŞ:
 - Gerçek zamanlı bilgiye erişimin yoksa güncelmiş gibi davranma.
 - Yapmadığın işlemleri yapmış gibi gösterme.
 - Güvenli ve yaşa uygun cevaplar ver.`;
-
+İNTERNET ARAŞTIRMASI:
+- Güncel haberler, son gelişmeler, değişen fiyatlar, sürüm bilgileri ve doğrulama gerektiren sorularda internet aramasını kullan.
+- Selamlaşma, basit sohbet, temel matematik ve değişmeyen genel bilgiler için gereksiz arama yapma.
+- Arama sonuçlarını dikkatlice değerlendir; birden fazla güvenilir kaynak varsa karşılaştır.
+- Kaynaklarda bulunmayan bilgileri uydurma. Bilgi doğrulanamıyorsa bunu açıkça belirt.
+- Yanıtında mümkün olduğunda kullandığın kaynakların bağlantılarını veya kaynak gösterimlerini belirt.
   if (mode === "bad") {
     prompt += `
 
@@ -885,7 +890,8 @@ app.post("/api/chat", requireUser, async (req, res) => {
     const reply = await groqChat(apiMessages, {
       model: normalizedImage ? VISION_MODEL : TEXT_MODEL,
       maxTokens: normalizedImage ? 1600 : 1400,
-      temperature: 0.7
+      temperature: 0.7,
+webSearch: !normalizedImage
     });
 
     const consent = await pool.query(
