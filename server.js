@@ -10,6 +10,7 @@ import {
 import { promisify } from "node:util";
 
 const app = express();
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 const { Pool } = pg;
 const scrypt = promisify(scryptCallback);
 
@@ -100,7 +101,65 @@ function requireUser(req, res, next) {
   req.user = payload;
   next();
 }
+app.post("/api/music/generate", requireUser, async (req, res) => {
+  try {
+    if (!ELEVENLABS_API_KEY) {
+      return res.status(503).json({
+        error: "Müzik API anahtarı ayarlanmamış."
+      });
+    }
 
+    const { prompt, instrumental } = req.body;
+
+    if (!prompt || typeof prompt !== "string" || prompt.trim().length < 3) {
+      return res.status(400).json({
+        error: "Lütfen müzik açıklaması yaz."
+      });
+    }
+
+    if (prompt.length > 1000) {
+      return res.status(400).json({
+        error: "Açıklama çok uzun."
+      });
+    }
+
+    const response = await fetch(
+      "https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128",
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": ELEVENLABS_API_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          music_length_ms: 30000,
+          model_id: "music_v2_5",
+          force_instrumental: Boolean(instrumental)
+        })
+      }
+    );
+
+    if (!response.ok) {
+      console.error("Music API error:", await response.text());
+      return res.status(502).json({
+        error: "Müzik oluşturulamadı."
+      });
+    }
+
+    const audio = Buffer.from(await response.arrayBuffer());
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Disposition", "attachment; filename=ipon-muzik.mp3");
+    res.send(audio);
+
+  } catch (error) {
+    console.error("Music generation error:", error);
+    res.status(500).json({
+      error: "Müzik oluşturulurken hata oluştu."
+    });
+  }
+});
 function requireAdmin(req, res, next) {
   let token = String(req.headers["x-admin-token"] || "");
 
