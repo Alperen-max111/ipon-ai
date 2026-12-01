@@ -123,10 +123,10 @@ app.post("/api/host/login", async (req, res) => {
       });
     }
 
-    const token = createToken({
-      role: "admin",
-      username: "HOST"
-    });
+    const token = makeToken({
+  role: "admin",
+  username: "HOST"
+});
 
     res.json({
       success: true,
