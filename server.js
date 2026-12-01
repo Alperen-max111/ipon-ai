@@ -755,11 +755,10 @@ app.post("/api/privacy", requireUser, async (req, res) => {
   }
 });
 
-// KÖTÜ MOD İZNİ
 app.get("/api/bad-mode", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT bad_mode_allowed FROM users WHERE id = $1`,
+      `SELECT bad_mode_allowed, xp FROM users WHERE id = $1`,
       [req.user.id]
     );
 
@@ -769,8 +768,12 @@ app.get("/api/bad-mode", requireUser, async (req, res) => {
       });
     }
 
+    const user = result.rows[0];
+
     res.json({
-      allowed: Boolean(result.rows[0].bad_mode_allowed)
+      allowed:
+        Boolean(user.bad_mode_allowed) ||
+        Number(user.xp || 0) >= 10000
     });
   } catch (err) {
     console.error("Kötü mod izni:", err);
@@ -780,7 +783,6 @@ app.get("/api/bad-mode", requireUser, async (req, res) => {
     });
   }
 });
-
 // IPON AI SOHBET + KOD MODU + FOTOĞRAF ANALİZİ
 app.post("/api/chat", requireUser, async (req, res) => {
   try {
