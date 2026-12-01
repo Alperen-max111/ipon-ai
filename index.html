@@ -2172,7 +2172,29 @@ function openVoiceChat(){
  $("voiceTranscript").textContent="Konuşmak için mikrofon düğmesine bas.";
  $("voiceButton").classList.add("active");
 }
+function closeVoiceChat(){
+ stopVoiceRecognition();
 
+ voiceMode=false;
+
+ if(iponAudio){
+  iponAudio.pause();
+  iponAudio=null;
+ }
+
+ if(voiceStream){
+  voiceStream.getTracks().forEach(track=>track.stop());
+  voiceStream=null;
+ }
+
+ $("voiceOrb").classList.remove("listening");
+ $("voiceMic").classList.remove("listening");
+ $("voiceButton").classList.remove("active");
+ $("voiceScreen").classList.remove("open");
+
+ $("voiceStatus").textContent="IPON AI SESLİ MOD";
+ $("voiceTranscript").textContent="Konuşmak için mikrofon düğmesine bas.";
+}
 function stopVoiceRecognition(){
  if(voiceRecorder && voiceRecorder.state === "recording"){
   voiceRecorder.stop();
