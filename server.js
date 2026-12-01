@@ -379,7 +379,20 @@ await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
   `);
+await pool.query(`
+  ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS xp BIGINT NOT NULL DEFAULT 0
+`);
 
+await pool.query(`
+  ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS active_seconds BIGINT NOT NULL DEFAULT 0
+`);
+
+await pool.query(`
+  ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS xp_last_heartbeat TIMESTAMPTZ
+`);
   const idInfo = await pool.query(`
     SELECT udt_name
     FROM information_schema.columns
