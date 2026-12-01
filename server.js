@@ -243,7 +243,7 @@ async function groqChat(messages, options = {}) {
   return reply.trim();
 }
 
-function getSystemPrompt({ mode, codeMode, trollMode }) {
+function getSystemPrompt({ mode, codeMode, trollMode, globalInstruction }) {
   let prompt = `Sen IPON AI'sin. Kendi kimliğine sahip bir yapay zekâ asistanısın.
 
 KİMLİĞİN:
@@ -311,7 +311,14 @@ KOD MODU:
 - Uygun olduğunda hafif, yaratıcı ve eğlenceli şakalar yap.
 - Ciddi sorularda ciddiyetini koru.`;
   }
+if (globalInstruction && globalInstruction.trim()) {
+  prompt += `
 
+HOST TARAFINDAN TÜM KULLANICILAR İÇİN BELİRLENEN GÜNLÜK DAVRANIŞ TALİMATI:
+${globalInstruction.trim()}
+
+Bu talimat Türkiye saatiyle gün sonuna kadar tüm kullanıcılara uygulanır. Güvenlik ve doğruluk kurallarını ihlal etmeden uygula.`;
+}
   return prompt;
 }
 
@@ -436,7 +443,14 @@ async function setupDatabase() {
     CREATE INDEX IF NOT EXISTS idx_human_messages_session
     ON human_chat_messages(session_id, created_at)
   `);
-
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS ipon_global_behavior (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    instruction TEXT NOT NULL DEFAULT '',
+    active_until DATE,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )
+`);
   console.log(`PostgreSQL hazır. users.id tipi: ${idType}`);
 }
 
@@ -750,12 +764,20 @@ app.post("/api/chat", requireUser, async (req, res) => {
         error: "Geçerli mesaj bulunamadı."
       });
     }
+const globalBehaviorResult = await pool.query(`
+  SELECT instruction
+  FROM ipon_global_behavior
+  WHERE id = 1
+  AND active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date
+`);
 
-    const systemPrompt = getSystemPrompt({
-      mode,
-      codeMode: codeMode === true,
-      trollMode: trollMode === true
-    });
+const globalInstruction = globalBehaviorResult.rows[0]?.instruction || "";
+   const systemPrompt = getSystemPrompt({
+  mode,
+  codeMode: codeMode === true,
+  trollMode: trollMode === true,
+  globalInstruction
+});
 
     const normalizedImage = safeImageData(image);
 
@@ -1041,7 +1063,62 @@ app.post("/api/admin/login", async (req, res) => {
     });
   }
 });
+// HOST - Global günlük davranış talimatını getir
+app.get("/api/admin/global-behavior", requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT instruction,
+        (active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date) AS active
+      FROM ipon_global_behavior
+      WHERE id = 1
+    `);
 
+    res.json(result.rows[0] || {
+      instruction: "",
+      active: false
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Global talimat alınamadı." });
+  }
+});
+
+// HOST - Global günlük davranış talimatını kaydet
+app.post("/api/admin/global-behavior", requireAdmin, async (req, res) => {
+  try {
+    const { instruction, active } = req.body;
+
+    if (typeof instruction !== "string" || instruction.length > 3000) {
+      return res.status(400).json({ error: "Talimat geçersiz veya çok uzun." });
+    }
+
+    if (typeof active !== "boolean") {
+      return res.status(400).json({ error: "Aktiflik bilgisi geçersiz." });
+    }
+
+    if (active && !instruction.trim()) {
+      return res.status(400).json({ error: "Önce bir talimat yaz." });
+    }
+
+    await pool.query(`
+      INSERT INTO ipon_global_behavior
+        (id, instruction, active_until, updated_at)
+      VALUES (
+        1,
+        $1,
+        CASE WHEN $2 THEN (NOW() AT TIME ZONE 'Europe/Istanbul')::date ELSE NULL END,
+        NOW()
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        instruction = EXCLUDED.instruction,
+        active_until = EXCLUDED.active_until,
+        updated_at = NOW()
+    `, [instruction.trim(), active]);
+
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: "Global talimat kaydedilemedi." });
+  }
+});
 // HOST: KÖTÜ MOD İZNİ VERİLEN KULLANICILAR
 app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
   try {
