@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import pg from "pg";
@@ -102,7 +103,44 @@ function requireUser(req, res, next) {
   req.user = payload;
   next();
 }
+// ==========================================
+// IPON HOST LOGIN
+// ==========================================
 
+app.post("/api/host/login", async (req, res) => {
+  try {
+    const password = String(req.body?.password || "");
+
+    if (!ADMIN_PASSWORD) {
+      return res.status(503).json({
+        error: "HOST şifresi sunucuda ayarlanmamış."
+      });
+    }
+
+    if (!safeEqual(password, ADMIN_PASSWORD)) {
+      return res.status(401).json({
+        error: "HOST şifresi hatalı."
+      });
+    }
+
+    const token = createToken({
+      role: "admin",
+      username: "HOST"
+    });
+
+    res.json({
+      success: true,
+      token,
+      role: "admin"
+    });
+  } catch (err) {
+    console.error("HOST login hatası:", err);
+
+    res.status(500).json({
+      error: "HOST girişi yapılamadı."
+    });
+  }
+});
 function requireAdmin(req, res, next) {
   let token = String(req.headers["x-admin-token"] || "");
 
@@ -472,6 +510,96 @@ await pool.query(`
     updated_at TIMESTAMPTZ DEFAULT NOW()
   )
 `);
+
+  // IPON OMNIA FOUNDATION - ortak platform altyapısı
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_projects (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_agents (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      role VARCHAR(100) NOT NULL,
+      instructions TEXT NOT NULL DEFAULT '',
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_tasks (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      project_id BIGINT REFERENCES ipon_projects(id) ON DELETE SET NULL,
+      agent_id BIGINT REFERENCES ipon_agents(id) ON DELETE SET NULL,
+      title VARCHAR(200) NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      result TEXT NOT NULL DEFAULT '',
+      status VARCHAR(24) NOT NULL DEFAULT 'queued',
+      requires_approval BOOLEAN NOT NULL DEFAULT TRUE,
+      approved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_artifacts (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      project_id BIGINT REFERENCES ipon_projects(id) ON DELETE SET NULL,
+      kind VARCHAR(50) NOT NULL,
+      title VARCHAR(200) NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_memory (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category VARCHAR(60) NOT NULL DEFAULT 'general',
+      content TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_modules (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      module_key VARCHAR(60) NOT NULL,
+      settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(user_id, module_key)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ipon_events (
+      id BIGSERIAL PRIMARY KEY,
+      user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_type VARCHAR(60) NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_projects_user ON ipon_projects(user_id, updated_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_agents_user ON ipon_agents(user_id, created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_tasks_user ON ipon_tasks(user_id, updated_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_artifacts_user ON ipon_artifacts(user_id, created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_memory_user ON ipon_memory(user_id, updated_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ipon_events_user ON ipon_events(user_id, created_at DESC)`);
+
   console.log(`PostgreSQL hazır. users.id tipi: ${idType}`);
 }
 
@@ -595,6 +723,7 @@ app.post("/api/auth/login", async (req, res) => {
     });
   }
 });
+
 // AKTİF SÜRE VE XP SİSTEMİ
 app.post("/api/activity/ping", requireUser, async (req, res) => {
   try {
@@ -635,313 +764,26 @@ app.post("/api/activity/ping", requireUser, async (req, res) => {
       RETURNING u.xp, u.active_seconds
     `, [req.user.id]);
 
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Kullanıcı bulunamadı."
+      });
+    }
+
     res.json({
-      xp: Number(result.rows[0]?.xp || 0),
-      active_seconds: Number(result.rows[0]?.active_seconds || 0)
+      xp: Number(result.rows[0].xp),
+      activeSeconds: Number(result.rows[0].active_seconds)
     });
   } catch (err) {
-    console.error("XP sistemi hatası:", err);
+    console.error("XP hatası:", err);
     res.status(500).json({
       error: "XP güncellenemedi."
     });
   }
 });
-// KULLANICI BİLGİSİ
-app.get("/api/auth/me", requireUser, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT id, username, xp, active_seconds FROM users WHERE id = $1`,
-      [req.user.id]
-    );
 
-    if (!result.rows.length) {
-      return res.status(404).json({
-        error: "Kullanıcı bulunamadı."
-      });
-    }
-
-    res.json({ user: result.rows[0] });
-  } catch (err) {
-    console.error("Me endpoint:", err);
-
-    res.status(500).json({
-      error: "Kullanıcı bilgisi alınamadı."
-    });
-  }
-});
-
-// SOHBET PAYLAŞIMI / GİZLİLİK
-app.get("/api/privacy", requireUser, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT share_consent FROM users WHERE id = $1`,
-      [req.user.id]
-    );
-
-    if (!result.rows.length) {
-      return res.status(404).json({
-        error: "Kullanıcı bulunamadı."
-      });
-    }
-
-    res.json({
-      allowed: Boolean(result.rows[0].share_consent)
-    });
-  } catch (err) {
-    console.error("Gizlilik bilgisi:", err);
-
-    res.status(500).json({
-      error: "İzin bilgisi alınamadı."
-    });
-  }
-});
-
-app.post("/api/privacy", requireUser, async (req, res) => {
-  try {
-    const allowed = req.body?.allowed;
-
-    if (typeof allowed !== "boolean") {
-      return res.status(400).json({
-        error: "Geçersiz izin değeri."
-      });
-    }
-
-    const client = await pool.connect();
-
-    try {
-      await client.query("BEGIN");
-
-      const updated = await client.query(
-        `UPDATE users
-         SET share_consent = $1
-         WHERE id = $2
-         RETURNING id`,
-        [allowed, req.user.id]
-      );
-
-      if (!updated.rows.length) {
-        await client.query("ROLLBACK");
-
-        return res.status(404).json({
-          error: "Kullanıcı bulunamadı."
-        });
-      }
-
-      if (!allowed) {
-        await client.query(
-          `UPDATE human_chat_sessions
-           SET status = 'closed', updated_at = NOW()
-           WHERE user_id = $1
-           AND status IN ('pending', 'accepted')`,
-          [req.user.id]
-        );
-      }
-
-      await client.query("COMMIT");
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    } finally {
-      client.release();
-    }
-
-    res.json({ success: true, allowed });
-  } catch (err) {
-    console.error("Paylaşım izni:", err);
-
-    res.status(500).json({
-      error: "İzin güncellenemedi."
-    });
-  }
-});
-
-app.get("/api/bad-mode", requireUser, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT bad_mode_allowed, xp FROM users WHERE id = $1`,
-      [req.user.id]
-    );
-
-    if (!result.rows.length) {
-      return res.status(404).json({
-        error: "Kullanıcı bulunamadı."
-      });
-    }
-
-    const user = result.rows[0];
-
-    res.json({
-      allowed:
-        Boolean(user.bad_mode_allowed) ||
-        Number(user.xp || 0) >= 10000
-    });
-  } catch (err) {
-    console.error("Kötü mod izni:", err);
-
-    res.status(500).json({
-      error: "Kötü mod izni alınamadı."
-    });
-  }
-});
-// IPON AI SOHBET + KOD MODU + FOTOĞRAF ANALİZİ
-app.post("/api/chat", requireUser, async (req, res) => {
-  try {
-    const {
-      messages,
-      mode,
-      trollMode,
-      image,
-      chatId,
-      codeMode
-    } = req.body || {};
-
-   if (mode === "bad") {
-  const permission = await pool.query(
-    `SELECT bad_mode_allowed, xp FROM users WHERE id = $1`,
-    [req.user.id]
-  );
-
-  const user = permission.rows[0];
-  const hasBadMode = user?.bad_mode_allowed || Number(user?.xp || 0) >= 10000;
-
-  if (!hasBadMode) {
-    return res.status(403).json({
-      error: "Kötü Mod için 10.000 XP gerekiyor."
-    });
-  }
-}
-
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return res.status(400).json({
-        error: "Mesaj bulunamadı."
-      });
-    }
-
-    if (messages.length > 40) {
-      return res.status(400).json({
-        error: "Sohbet çok uzun."
-      });
-    }
-
-    const safeMessages = messages
-      .filter(item =>
-        item &&
-        ["user", "assistant"].includes(item.role) &&
-        typeof item.content === "string"
-      )
-      .slice(-30)
-      .map(item => ({
-        role: item.role,
-        content: item.content.slice(0, 8000)
-      }));
-
-    if (!safeMessages.length) {
-      return res.status(400).json({
-        error: "Geçerli mesaj bulunamadı."
-      });
-    }
-const globalBehaviorResult = await pool.query(`
-  SELECT instruction
-  FROM ipon_global_behavior
-  WHERE id = 1
-  AND active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date
-`);
-
-const globalInstruction = globalBehaviorResult.rows[0]?.instruction || "";
-   const systemPrompt = getSystemPrompt({
-  mode,
-  codeMode: codeMode === true,
-  trollMode: trollMode === true,
-  globalInstruction
-});
-
-    const normalizedImage = safeImageData(image);
-
-    if (image && !normalizedImage) {
-      return res.status(400).json({
-        error: "Fotoğraf geçersiz. JPG, PNG, WEBP veya GIF biçiminde ve en fazla 8 MB olmalı."
-      });
-    }
-
-    const apiMessages = [
-      { role: "system", content: systemPrompt },
-      ...safeMessages
-    ];
-
-    if (normalizedImage) {
-      const lastUserIndex = apiMessages
-        .map(message => message.role)
-        .lastIndexOf("user");
-
-      if (lastUserIndex < 0) {
-        return res.status(400).json({
-          error: "Fotoğrafla birlikte bir mesaj da gönder."
-        });
-      }
-
-      const lastUserText = apiMessages[lastUserIndex].content;
-
-      apiMessages[lastUserIndex] = {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: lastUserText || "Bu fotoğrafı incele ve gördüklerini açıkla."
-          },
-          {
-            type: "image_url",
-            image_url: {
-              url: normalizedImage.url
-            }
-          }
-        ]
-      };
-    }
-
-    const reply = await groqChat(apiMessages, {
-      model: normalizedImage ? VISION_MODEL : TEXT_MODEL,
-      maxTokens: normalizedImage ? 1600 : 1400,
-      temperature: 0.7,
-      webSearch: !normalizedImage
-    });
-
-    const consent = await pool.query(
-      `SELECT share_consent FROM users WHERE id = $1`,
-      [req.user.id]
-    );
-
-    if (consent.rows[0]?.share_consent) {
-      const id = validChatId(chatId) ? chatId : "main";
-
-      const logMessages = [
-        ...safeMessages,
-        { role: "assistant", content: reply }
-      ].slice(-60);
-
-      await pool.query(
-        `INSERT INTO ipon_chat_logs (user_id, chat_id, messages)
-         VALUES ($1, $2, $3::jsonb)
-         ON CONFLICT (user_id, chat_id)
-         DO UPDATE SET
-           messages = EXCLUDED.messages,
-           updated_at = NOW()`,
-        [req.user.id, id, JSON.stringify(logMessages)]
-      );
-    }
-
-    res.json({ reply });
-  } catch (err) {
-    console.error("Sohbet hatası:", err);
-
-    const status = err.status === 400 ? 400 : 502;
-
-    res.status(status).json({
-      error: err.message || "Sohbet sırasında bir hata oluştu."
-    });
-  }
-});
-
-// ELEVENLABS - MÜZİK OLUŞTURMA
+      
+// IPON MUSIC ENGINE
 app.post("/api/music/generate", requireUser, async (req, res) => {
   try {
     if (!ELEVENLABS_API_KEY) {
@@ -972,26 +814,15 @@ app.post("/api/music/generate", requireUser, async (req, res) => {
     if (
       typeof prompt !== "string" ||
       !prompt.trim() ||
-      prompt.length > 1000
-    ) {
-      return res.status(400).json({
-        error: "Müzik açıklaması geçersiz."
-      });
-    }
-
-    if (
+      prompt.length > 1000 ||
       !genres[genre] ||
       !tempos[tempo] ||
       !lengths.includes(Number(duration))
     ) {
       return res.status(400).json({
-        error: "Müzik tercihleri geçersiz."
+        error: "Müzik tercihlerini kontrol et."
       });
     }
-
-    const musicPrompt =
-      `${prompt.trim()}. Genre: ${genres[genre]}. ` +
-      `Tempo: ${tempos[tempo]}. Create an original song.`;
 
     const response = await fetch(
       "https://api.elevenlabs.io/v1/music",
@@ -1003,7 +834,9 @@ app.post("/api/music/generate", requireUser, async (req, res) => {
           "Accept": "audio/mpeg"
         },
         body: JSON.stringify({
-          prompt: musicPrompt,
+          prompt:
+            `${prompt.trim()}. Genre: ${genres[genre]}. ` +
+            `Tempo: ${tempos[tempo]}. Create original music.`,
           music_length_ms: Number(duration) * 1000,
           model_id: "music_v2_5"
         })
@@ -1011,11 +844,11 @@ app.post("/api/music/generate", requireUser, async (req, res) => {
     );
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("ElevenLabs müzik hatası:", response.status, errorText);
+      const details = await response.text();
+      console.error("Müzik API hatası:", response.status, details);
 
       return res.status(502).json({
-        error: "Müzik oluşturulamadı. API anahtarını ve müzik erişimini kontrol et."
+        error: "Müzik oluşturulamadı."
       });
     }
 
@@ -1024,22 +857,20 @@ app.post("/api/music/generate", requireUser, async (req, res) => {
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Length", audio.length);
     res.send(audio);
-
-  } catch (error) {
-    console.error("Müzik oluşturma hatası:", error);
-
+  } catch (err) {
+    console.error("Müzik hatası:", err);
     res.status(500).json({
-      error: "Müzik oluşturulurken sunucu hatası oluştu."
+      error: "Müzik oluşturulurken hata oluştu."
     });
   }
 });
 
-// ELEVENLABS - YAZIYI SESE ÇEVİRME
+// IPON VOICE ENGINE - TEXT TO SPEECH
 app.post("/api/tts", requireUser, async (req, res) => {
   try {
     if (!ELEVENLABS_API_KEY) {
       return res.status(503).json({
-        error: "ElevenLabs API anahtarı tanımlanmamış."
+        error: "ElevenLabs API anahtarı bulunamadı."
       });
     }
 
@@ -1081,11 +912,11 @@ app.post("/api/tts", requireUser, async (req, res) => {
     );
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("ElevenLabs hatası:", response.status, errorText);
+      const details = await response.text();
+      console.error("TTS hatası:", response.status, details);
 
       return res.status(502).json({
-        error: "ElevenLabs seslendirme yapamadı."
+        error: "IPON seslendirme yapamadı."
       });
     }
 
@@ -1094,17 +925,15 @@ app.post("/api/tts", requireUser, async (req, res) => {
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Length", audio.length);
     res.send(audio);
-
   } catch (err) {
-    console.error("ElevenLabs TTS:", err);
-
+    console.error("TTS sunucu hatası:", err);
     res.status(500).json({
       error: "Seslendirme sırasında hata oluştu."
     });
   }
 });
 
-// SESİ YAZIYA ÇEVİRME
+// IPON VOICE ENGINE - SPEECH TO TEXT
 app.post("/api/transcribe", requireUser, async (req, res) => {
   try {
     const { audioBase64, mimeType } = req.body || {};
@@ -1121,38 +950,29 @@ app.post("/api/transcribe", requireUser, async (req, res) => {
     if (
       typeof audioBase64 !== "string" ||
       !audioBase64 ||
-      audioBase64.length > 14_000_000
+      audioBase64.length > 14_000_000 ||
+      !allowedTypes.includes(mimeType)
     ) {
       return res.status(400).json({
-        error: "Ses kaydı geçersiz veya çok büyük."
+        error: "Ses kaydı geçersiz."
       });
     }
 
-    if (!allowedTypes.includes(mimeType)) {
-      return res.status(400).json({
-        error: "Desteklenmeyen ses formatı."
-      });
-    }
-
-   const cleanBase64 = audioBase64.replace(
-  /^data:[^,]*;base64,/i,
-  ""
-).replace(/\s/g, "");
+    const cleanBase64 = audioBase64
+      .replace(/^data:[^,]*;base64,/i, "")
+      .replace(/\s/g, "");
 
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleanBase64)) {
       return res.status(400).json({
-        error: "Ses verisi geçersiz."
+        error: "Ses verisi hatalı."
       });
     }
 
     const audioBuffer = Buffer.from(cleanBase64, "base64");
 
-    if (
-      !audioBuffer.length ||
-      audioBuffer.length > 10 * 1024 * 1024
-    ) {
+    if (!audioBuffer.length || audioBuffer.length > 10 * 1024 * 1024) {
       return res.status(400).json({
-        error: "Ses kaydı 10 MB sınırını aşıyor."
+        error: "Ses kaydı çok büyük."
       });
     }
 
@@ -1189,10 +1009,10 @@ app.post("/api/transcribe", requireUser, async (req, res) => {
     const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      console.error("Transkripsiyon API:", response.status, result);
+      console.error("Ses tanıma hatası:", response.status, result);
 
       return res.status(502).json({
-        error: "Ses yazıya çevrilemedi. Biraz sonra tekrar dene."
+        error: "Ses yazıya çevrilemedi."
       });
     }
 
@@ -1200,803 +1020,1134 @@ app.post("/api/transcribe", requireUser, async (req, res) => {
       text: result.text || ""
     });
   } catch (err) {
-    console.error("Transkripsiyon:", err);
-
+    console.error("Transkripsiyon hatası:", err);
     res.status(500).json({
-      error: "Ses işlenirken bir hata oluştu."
+      error: "Ses işlenemedi."
     });
   }
 });
-// HOST GİRİŞ
-app.post("/api/admin/login", async (req, res) => {
-  try {
-    const { password } = req.body || {};
 
-    if (!safeEqual(password, ADMIN_PASSWORD)) {
-      return res.status(401).json({
-        error: "HOST şifresi yanlış."
-      });
-    }
+// ==========================================
+// IPON OMNIA CORE
+// ==========================================
 
-    const token = makeToken({
-      role: "admin",
-      username: "HOST"
-    });
+const OMNIA_MODULES = [
+  "SWARM",
+  "WORLD",
+  "FACTORY",
+  "EVOLUTION",
+  "COMMAND",
+  "MARKET",
+  "MEMORY",
+  "LAB",
+  "CIVILIZATION",
+  "DREAM",
+  "MULTIVERSE",
+  "TIME_MACHINE",
+  "NEXUS",
+  "GENESIS",
+  "MATRIX",
+  "ORACLE",
+  "HOLOGRAM",
+  "EARTH",
+  "ARCHITECT",
+  "ARENA",
+  "CHRONICLE",
+  "BRIDGE",
+  "OMNI",
+  "UNIVERSE",
+  "INTELLIGENCE",
+  "CREATION_ENGINE",
+  "NETWORK",
+  "AUTONOMY",
+  "SCIENCE",
+  "CORE",
+  "OS",
+  "CLOUD",
+  "ROBOTICS",
+  "SIMULATION",
+  "LANGUAGE",
+  "KNOWLEDGE",
+  "STUDIO_3D",
+  "SECURITY",
+  "ECONOMY",
+  "INSTITUTE"
+];
 
-    res.json({ token });
-  } catch (err) {
-    console.error("HOST giriş:", err);
+function validText(value, max = 2000) {
+  return typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= max;
+}
 
-    res.status(500).json({
-      error: "HOST girişi yapılamadı."
-    });
-  }
-});
-// HOST - Global günlük davranış talimatını getir
-app.get("/api/admin/global-behavior", requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT instruction,
-        (active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date) AS active
-      FROM ipon_global_behavior
-      WHERE id = 1
-    `);
+function parsePositiveId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
-    res.json(result.rows[0] || {
-      instruction: "",
-      active: false
-    });
-  } catch (error) {
-    res.status(500).json({ error: "Global talimat alınamadı." });
-  }
-});
+async function recordEvent(userId, eventType, payload = {}) {
+  await pool.query(
+    `INSERT INTO ipon_events (user_id, event_type, payload)
+     VALUES ($1, $2, $3::jsonb)`,
+    [
+      userId,
+      String(eventType).slice(0, 60),
+      JSON.stringify(payload)
+    ]
+  );
+}
 
-// HOST - Global günlük davranış talimatını kaydet
-app.post("/api/admin/global-behavior", requireAdmin, async (req, res) => {
-  try {
-    const { instruction, active } = req.body;
-
-    if (typeof instruction !== "string" || instruction.length > 3000) {
-      return res.status(400).json({ error: "Talimat geçersiz veya çok uzun." });
-    }
-
-    if (typeof active !== "boolean") {
-      return res.status(400).json({ error: "Aktiflik bilgisi geçersiz." });
-    }
-
-    if (active && !instruction.trim()) {
-      return res.status(400).json({ error: "Önce bir talimat yaz." });
-    }
-
-    await pool.query(`
-      INSERT INTO ipon_global_behavior
-        (id, instruction, active_until, updated_at)
-      VALUES (
-        1,
-        $1,
-        CASE WHEN $2 THEN (NOW() AT TIME ZONE 'Europe/Istanbul')::date ELSE NULL END,
-        NOW()
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        instruction = EXCLUDED.instruction,
-        active_until = EXCLUDED.active_until,
-        updated_at = NOW()
-    `, [instruction.trim(), active]);
-
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: "Global talimat kaydedilemedi." });
-  }
-});
-// HOST: KÖTÜ MOD İZNİ VERİLEN KULLANICILAR
-app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
+// OMNIA DURUMU
+app.get("/api/omnia/status", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, username, bad_mode_allowed
-       FROM users
-       ORDER BY username ASC`
+      `SELECT module_key, enabled, settings, updated_at
+       FROM ipon_modules
+       WHERE user_id = $1
+       ORDER BY module_key`,
+      [req.user.id]
+    );
+
+    const configured = new Map(
+      result.rows.map(row => [row.module_key, row])
     );
 
     res.json({
-      users: result.rows
+      name: "IPON OMNIA",
+      version: "1.0.0",
+      modules: OMNIA_MODULES.map(key => {
+        const saved = configured.get(key);
+
+        return {
+          key,
+          enabled: saved ? saved.enabled : true,
+          settings: saved?.settings || {}
+        };
+      })
     });
   } catch (err) {
-    console.error("HOST kullanıcı izinleri:", err);
-
+    console.error("OMNIA status:", err);
     res.status(500).json({
-      error: "Kullanıcı izinleri alınamadı."
+      error: "OMNIA durumu alınamadı."
     });
   }
 });
 
-// HOST: KÖTÜ MOD İZNİNİ DEĞİŞTİR
-app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
+// MODÜL AÇ / KAPAT
+app.put("/api/omnia/modules/:moduleKey", requireUser, async (req, res) => {
   try {
-    const id = req.params.id;
-    const { allowed } = req.body || {};
+    const moduleKey = String(req.params.moduleKey || "").toUpperCase();
 
-    if (
-      !validUserId(id) ||
-      typeof allowed !== "boolean"
-    ) {
+    if (!OMNIA_MODULES.includes(moduleKey)) {
+      return res.status(404).json({
+        error: "Böyle bir OMNIA modülü bulunamadı."
+      });
+    }
+
+    const { enabled, settings } = req.body || {};
+
+    if (typeof enabled !== "boolean") {
       return res.status(400).json({
-        error: "Geçersiz kullanıcı veya izin."
+        error: "enabled alanı true veya false olmalı."
+      });
+    }
+
+    const safeSettings =
+      settings && typeof settings === "object" && !Array.isArray(settings)
+        ? settings
+        : {};
+
+    const result = await pool.query(
+      `INSERT INTO ipon_modules
+        (user_id, module_key, enabled, settings, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, NOW())
+       ON CONFLICT (user_id, module_key)
+       DO UPDATE SET
+         enabled = EXCLUDED.enabled,
+         settings = EXCLUDED.settings,
+         updated_at = NOW()
+       RETURNING module_key, enabled, settings`,
+      [
+        req.user.id,
+        moduleKey,
+        enabled,
+        JSON.stringify(safeSettings)
+      ]
+    );
+
+    await recordEvent(req.user.id, "module_updated", {
+      module: moduleKey,
+      enabled
+    });
+
+    res.json({
+      success: true,
+      module: result.rows[0]
+    });
+  } catch (err) {
+    console.error("Modül güncelleme:", err);
+    res.status(500).json({
+      error: "Modül güncellenemedi."
+    });
+  }
+});
+
+// ==========================================
+// NEXUS - PROJE YÖNETİMİ
+// ==========================================
+
+app.get("/api/nexus/projects", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, description, status, created_at, updated_at
+       FROM ipon_projects
+       WHERE user_id = $1
+       ORDER BY updated_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+
+    res.json({ projects: result.rows });
+  } catch (err) {
+    console.error("NEXUS projeleri:", err);
+    res.status(500).json({
+      error: "Projeler alınamadı."
+    });
+  }
+});
+
+app.post("/api/nexus/projects", requireUser, async (req, res) => {
+  try {
+    const { name, description = "" } = req.body || {};
+
+    if (!validText(name, 100) || typeof description !== "string" ||
+        description.length > 3000) {
+      return res.status(400).json({
+        error: "Proje bilgileri geçersiz."
       });
     }
 
     const result = await pool.query(
-      `UPDATE users
-       SET bad_mode_allowed = $1
-       WHERE id = $2
-       RETURNING id, username, bad_mode_allowed`,
-      [allowed, id]
+      `INSERT INTO ipon_projects (user_id, name, description)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [req.user.id, name.trim(), description.trim()]
+    );
+
+    await recordEvent(req.user.id, "project_created", {
+      projectId: result.rows[0].id
+    });
+
+    res.status(201).json({
+      project: result.rows[0]
+    });
+  } catch (err) {
+    console.error("Proje oluşturma:", err);
+    res.status(500).json({
+      error: "Proje oluşturulamadı."
+    });
+  }
+});
+
+app.put("/api/nexus/projects/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+    const { name, description, status } = req.body || {};
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Proje numarası geçersiz."
+      });
+    }
+
+    if (
+      name !== undefined && !validText(name, 100) ||
+      description !== undefined &&
+        (typeof description !== "string" || description.length > 3000) ||
+      status !== undefined &&
+        !["active", "paused", "completed"].includes(status)
+    ) {
+      return res.status(400).json({
+        error: "Proje bilgileri geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `UPDATE ipon_projects
+       SET
+         name = COALESCE($1, name),
+         description = COALESCE($2, description),
+         status = COALESCE($3, status),
+         updated_at = NOW()
+       WHERE id = $4 AND user_id = $5
+       RETURNING *`,
+      [
+        name === undefined ? null : name.trim(),
+        description === undefined ? null : description.trim(),
+        status ?? null,
+        id,
+        req.user.id
+      ]
     );
 
     if (!result.rows.length) {
       return res.status(404).json({
-        error: "Kullanıcı bulunamadı."
+        error: "Proje bulunamadı."
       });
     }
 
-    res.json({
-      success: true,
-      user: result.rows[0]
-    });
+    res.json({ project: result.rows[0] });
   } catch (err) {
-    console.error("HOST kötü mod güncelleme:", err);
-
+    console.error("Proje güncelleme:", err);
     res.status(500).json({
-      error: "İzin güncellenemedi."
+      error: "Proje güncellenemedi."
     });
   }
 });
 
-// HOST: SOHBET PAYLAŞIMINA İZİN VEREN KULLANICILAR
-app.get("/api/admin/users", requireAdmin, async (req, res) => {
+app.delete("/api/nexus/projects/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Proje numarası geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `DELETE FROM ipon_projects
+       WHERE id = $1 AND user_id = $2
+       RETURNING id`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Proje bulunamadı."
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Proje silme:", err);
+    res.status(500).json({
+      error: "Proje silinemedi."
+    });
+  }
+});
+
+// ==========================================
+// SWARM - AJAN YÖNETİMİ
+// ==========================================
+
+app.get("/api/swarm/agents", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, username, share_consent, created_at
+      `SELECT id, name, role, instructions, config, enabled, created_at
+       FROM ipon_agents
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+
+    res.json({ agents: result.rows });
+  } catch (err) {
+    console.error("Ajan listesi:", err);
+    res.status(500).json({
+      error: "Ajanlar alınamadı."
+    });
+  }
+});
+
+app.post("/api/swarm/agents", requireUser, async (req, res) => {
+  try {
+    const {
+      name,
+      role,
+      instructions = "",
+      config = {}
+    } = req.body || {};
+
+    if (
+      !validText(name, 100) ||
+      !validText(role, 100) ||
+      typeof instructions !== "string" ||
+      instructions.length > 3000 ||
+      !config ||
+      typeof config !== "object" ||
+      Array.isArray(config)
+    ) {
+      return res.status(400).json({
+        error: "Ajan bilgileri geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_agents
+        (user_id, name, role, instructions, config)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING *`,
+      [
+        req.user.id,
+        name.trim(),
+        role.trim(),
+        instructions.trim(),
+        JSON.stringify(config)
+      ]
+    );
+
+    await recordEvent(req.user.id, "agent_created", {
+      agentId: result.rows[0].id
+    });
+
+    res.status(201).json({
+      agent: result.rows[0]
+    });
+  } catch (err) {
+    console.error("Ajan oluşturma:", err);
+    res.status(500).json({
+      error: "Ajan oluşturulamadı."
+    });
+  }
+});
+
+app.patch("/api/swarm/agents/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+    const { enabled, instructions } = req.body || {};
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Ajan numarası geçersiz."
+      });
+    }
+
+    if (
+      enabled !== undefined && typeof enabled !== "boolean" ||
+      instructions !== undefined &&
+        (typeof instructions !== "string" || instructions.length > 3000)
+    ) {
+      return res.status(400).json({
+        error: "Ajan ayarları geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `UPDATE ipon_agents
+       SET
+         enabled = COALESCE($1, enabled),
+         instructions = COALESCE($2, instructions)
+       WHERE id = $3 AND user_id = $4
+       RETURNING *`,
+      [
+        enabled ?? null,
+        instructions === undefined ? null : instructions,
+        id,
+        req.user.id
+      ]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Ajan bulunamadı."
+      });
+    }
+
+    res.json({ agent: result.rows[0] });
+  } catch (err) {
+    console.error("Ajan güncelleme:", err);
+    res.status(500).json({
+      error: "Ajan güncellenemedi."
+    });
+  }
+});
+
+app.delete("/api/swarm/agents/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Ajan numarası geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `DELETE FROM ipon_agents
+       WHERE id = $1 AND user_id = $2
+       RETURNING id`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Ajan bulunamadı."
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Ajan silme:", err);
+    res.status(500).json({
+      error: "Ajan silinemedi."
+    });
+  }
+});
+
+// ==========================================
+// COMMAND - GÖREV KUYRUĞU
+// ==========================================
+
+app.get("/api/command/tasks", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, project_id, agent_id, title, description,
+              result, status, requires_approval, approved_at,
+              created_at, updated_at
+       FROM ipon_tasks
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+
+    res.json({ tasks: result.rows });
+  } catch (err) {
+    console.error("Görev listesi:", err);
+    res.status(500).json({
+      error: "Görevler alınamadı."
+    });
+  }
+});
+
+app.post("/api/command/tasks", requireUser, async (req, res) => {
+  try {
+    const {
+      title,
+      description = "",
+      projectId = null,
+      agentId = null
+    } = req.body || {};
+
+    if (
+      !validText(title, 200) ||
+      typeof description !== "string" ||
+      description.length > 5000
+    ) {
+      return res.status(400).json({
+        error: "Görev bilgileri geçersiz."
+      });
+    }
+
+    const project = projectId === null
+      ? null
+      : parsePositiveId(projectId);
+
+    const agent = agentId === null
+      ? null
+      : parsePositiveId(agentId);
+
+    if (
+      projectId !== null && !project ||
+      agentId !== null && !agent
+    ) {
+      return res.status(400).json({
+        error: "Proje veya ajan numarası geçersiz."
+      });
+    }
+
+    if (project) {
+      const ownedProject = await pool.query(
+        `SELECT id FROM ipon_projects
+         WHERE id = $1 AND user_id = $2`,
+        [project, req.user.id]
+      );
+
+      if (!ownedProject.rows.length) {
+        return res.status(404).json({
+          error: "Proje bulunamadı."
+        });
+      }
+    }
+
+    if (agent) {
+      const ownedAgent = await pool.query(
+        `SELECT id FROM ipon_agents
+         WHERE id = $1 AND user_id = $2 AND enabled = TRUE`,
+        [agent, req.user.id]
+      );
+
+      if (!ownedAgent.rows.length) {
+        return res.status(404).json({
+          error: "Aktif ajan bulunamadı."
+        });
+      }
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_tasks
+        (user_id, project_id, agent_id, title, description)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        req.user.id,
+        project,
+        agent,
+        title.trim(),
+        description.trim()
+      ]
+    );
+
+    await recordEvent(req.user.id, "task_created", {
+      taskId: result.rows[0].id
+    });
+
+    res.status(201).json({
+      task: result.rows[0],
+      message: "Görev kuyruğa eklendi. İşlem için onay gerekiyor."
+    });
+  } catch (err) {
+    console.error("Görev oluşturma:", err);
+    res.status(500).json({
+      error: "Görev oluşturulamadı."
+    });
+  }
+});
+
+// GÖREV ONAYI
+app.post("/api/command/tasks/:id/approve", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Görev numarası geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `UPDATE ipon_tasks
+       SET
+         status = 'approved',
+         approved_at = NOW(),
+         updated_at = NOW()
+       WHERE id = $1
+         AND user_id = $2
+         AND status = 'queued'
+       RETURNING id, title, status, approved_at`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Onay bekleyen görev bulunamadı."
+      });
+    }
+
+    await recordEvent(req.user.id, "task_approved", {
+      taskId: id
+    });
+
+    res.json({
+      success: true,
+      task: result.rows[0],
+      message: "Görev onaylandı. Bu işlem tek başına harici bir işlem çalıştırmaz."
+    });
+  } catch (err) {
+    console.error("Görev onayı:", err);
+    res.status(500).json({
+      error: "Görev onaylanamadı."
+    });
+  }
+});
+
+// GÖREV SONUCU KAYDETME
+app.post("/api/command/tasks/:id/result", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+    const { result: taskResult } = req.body || {};
+
+    if (!id || !validText(taskResult, 10000)) {
+      return res.status(400).json({
+        error: "Görev sonucu geçersiz."
+      });
+    }
+
+    const updated = await pool.query(
+      `UPDATE ipon_tasks
+       SET result = $1, status = 'completed', updated_at = NOW()
+       WHERE id = $2 AND user_id = $3 AND status = 'approved'
+       RETURNING id, title, result, status`,
+      [taskResult.trim(), id, req.user.id]
+    );
+
+    if (!updated.rows.length) {
+      return res.status(404).json({
+        error: "Onaylanmış görev bulunamadı."
+      });
+    }
+
+    await recordEvent(req.user.id, "task_completed", {
+      taskId: id
+    });
+
+    res.json({ task: updated.rows[0] });
+  } catch (err) {
+    console.error("Görev sonucu:", err);
+    res.status(500).json({
+      error: "Görev sonucu kaydedilemedi."
+    });
+  }
+});
+
+// ==========================================
+// MEMORY - KULLANICI HAFIZASI
+// ==========================================
+
+app.get("/api/memory", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, category, content, created_at, updated_at
+       FROM ipon_memory
+       WHERE user_id = $1
+       ORDER BY updated_at DESC
+       LIMIT 200`,
+      [req.user.id]
+    );
+
+    res.json({ memories: result.rows });
+  } catch (err) {
+    console.error("Hafıza listesi:", err);
+    res.status(500).json({
+      error: "Hafıza alınamadı."
+    });
+  }
+});
+
+app.post("/api/memory", requireUser, async (req, res) => {
+  try {
+    const { category = "general", content } = req.body || {};
+
+    if (
+      !validText(category, 60) ||
+      !validText(content, 3000)
+    ) {
+      return res.status(400).json({
+        error: "Hafıza bilgileri geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_memory (user_id, category, content)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [req.user.id, category.trim(), content.trim()]
+    );
+
+    await recordEvent(req.user.id, "memory_created", {
+      memoryId: result.rows[0].id
+    });
+
+    res.status(201).json({
+      memory: result.rows[0]
+    });
+  } catch (err) {
+    console.error("Hafıza ekleme:", err);
+    res.status(500).json({
+      error: "Hafıza kaydedilemedi."
+    });
+  }
+});
+
+app.delete("/api/memory/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Hafıza numarası geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `DELETE FROM ipon_memory
+       WHERE id = $1 AND user_id = $2
+       RETURNING id`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Hafıza kaydı bulunamadı."
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Hafıza silme:", err);
+    res.status(500).json({
+      error: "Hafıza silinemedi."
+    });
+  }
+});
+
+// ==========================================
+// CHRONICLE - OLAY GEÇMİŞİ
+// ==========================================
+
+app.get("/api/chronicle", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, event_type, payload, created_at
+       FROM ipon_events
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+
+    res.json({ events: result.rows });
+  } catch (err) {
+    console.error("Chronicle:", err);
+    res.status(500).json({
+      error: "Olay geçmişi alınamadı."
+    });
+  }
+});
+
+// ==========================================
+// OMNIA - ÜRETİLEN ÇIKTILAR
+// ==========================================
+
+app.get("/api/omnia/artifacts", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, project_id, kind, title, content, metadata, created_at
+       FROM ipon_artifacts
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+
+    res.json({ artifacts: result.rows });
+  } catch (err) {
+    console.error("OMNIA artifacts:", err);
+    res.status(500).json({
+      error: "Çıktılar alınamadı."
+    });
+  }
+});
+
+app.post("/api/omnia/artifacts", requireUser, async (req, res) => {
+  try {
+    const {
+      projectId = null,
+      kind,
+      title,
+      content = "",
+      metadata = {}
+    } = req.body || {};
+
+    if (
+      !validText(kind, 50) ||
+      !validText(title, 200) ||
+      typeof content !== "string" ||
+      content.length > 50000 ||
+      !metadata ||
+      typeof metadata !== "object" ||
+      Array.isArray(metadata)
+    ) {
+      return res.status(400).json({
+        error: "Çıktı bilgileri geçersiz."
+      });
+    }
+
+    const project = projectId === null
+      ? null
+      : parsePositiveId(projectId);
+
+    if (projectId !== null && !project) {
+      return res.status(400).json({
+        error: "Proje numarası geçersiz."
+      });
+    }
+
+    if (project) {
+      const owned = await pool.query(
+        `SELECT id FROM ipon_projects
+         WHERE id = $1 AND user_id = $2`,
+        [project, req.user.id]
+      );
+
+      if (!owned.rows.length) {
+        return res.status(404).json({
+          error: "Proje bulunamadı."
+        });
+      }
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_artifacts
+        (user_id, project_id, kind, title, content, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       RETURNING *`,
+      [
+        req.user.id,
+        project,
+        kind.trim(),
+        title.trim(),
+        content,
+        JSON.stringify(metadata)
+      ]
+    );
+
+    res.status(201).json({
+      artifact: result.rows[0]
+    });
+  } catch (err) {
+    console.error("Çıktı kaydetme:", err);
+    res.status(500).json({
+      error: "Çıktı kaydedilemedi."
+    });
+  }
+});
+
+app.delete("/api/omnia/artifacts/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: "Çıktı numarası geçersiz."
+      });
+    }
+
+    const result = await pool.query(
+      `DELETE FROM ipon_artifacts
+       WHERE id = $1 AND user_id = $2
+       RETURNING id`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Çıktı bulunamadı."
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Çıktı silme:", err);
+    res.status(500).json({
+      error: "Çıktı silinemedi."
+    });
+  }
+});
+
+// ==========================================
+// IPON OMNIA - HOST CONTROL CENTER
+// ==========================================
+
+// HOST GENEL İSTATİSTİKLERİ
+app.get("/api/host/overview", requireAdmin, async (req, res) => {
+  try {
+    const [
+      users,
+      projects,
+      agents,
+      tasks,
+      memories,
+      artifacts,
+      events
+    ] = await Promise.all([
+      pool.query("SELECT COUNT(*)::int AS total FROM users"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_projects"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_agents"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_tasks"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_memory"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_artifacts"),
+      pool.query("SELECT COUNT(*)::int AS total FROM ipon_events")
+    ]);
+
+    res.json({
+      system: "IPON OMNIA",
+      status: "online",
+      statistics: {
+        users: users.rows[0].total,
+        projects: projects.rows[0].total,
+        agents: agents.rows[0].total,
+        tasks: tasks.rows[0].total,
+        memories: memories.rows[0].total,
+        artifacts: artifacts.rows[0].total,
+        events: events.rows[0].total
+      }
+    });
+  } catch (err) {
+    console.error("HOST overview:", err);
+    res.status(500).json({
+      error: "HOST istatistikleri alınamadı."
+    });
+  }
+});
+
+// HOST KULLANICI LİSTESİ
+app.get("/api/host/users", requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, username, xp, active_seconds,
+              bad_mode_allowed, share_consent, created_at
        FROM users
-       WHERE share_consent = TRUE
-       ORDER BY created_at DESC`
+       ORDER BY created_at DESC
+       LIMIT 200`
     );
 
     res.json({
       users: result.rows
     });
   } catch (err) {
-    console.error("HOST kullanıcı listesi:", err);
-
+    console.error("HOST users:", err);
     res.status(500).json({
       error: "Kullanıcılar alınamadı."
     });
   }
 });
 
-// HOST: KULLANICININ PAYLAŞILAN SOHBETLERİ
-app.get("/api/admin/users/:id/chats", requireAdmin, async (req, res) => {
+// HOST GÖREV DENETİMİ
+app.get("/api/host/tasks", requireAdmin, async (req, res) => {
   try {
-    const id = req.params.id;
-
-    if (!validUserId(id)) {
-      return res.status(400).json({
-        error: "Kullanıcı numarası geçersiz."
-      });
-    }
-
-    const permission = await pool.query(
-      `SELECT share_consent
-       FROM users
-       WHERE id = $1`,
-      [id]
-    );
-
-    if (
-      !permission.rows.length ||
-      !permission.rows[0].share_consent
-    ) {
-      return res.status(403).json({
-        error: "Kullanıcı sohbet paylaşımına izin vermiyor."
-      });
-    }
-
     const result = await pool.query(
-      `SELECT chat_id, messages, created_at, updated_at
-       FROM ipon_chat_logs
-       WHERE user_id = $1
-       ORDER BY updated_at DESC`,
-      [id]
-    );
-
-    res.json({
-      chats: result.rows
-    });
-  } catch (err) {
-    console.error("HOST sohbet geçmişi:", err);
-
-    res.status(500).json({
-      error: "Sohbetler alınamadı."
-    });
-  }
-});
-
-// HOST: SOHBETTEN CANLI DESTEK OTURUMU AÇ
-app.post(
-  "/api/admin/users/:id/chats/:chatId/open",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const userId = req.params.id;
-      const chatId = req.params.chatId;
-
-      if (
-        !validUserId(userId) ||
-        !validChatId(chatId)
-      ) {
-        return res.status(400).json({
-          error: "Kullanıcı veya sohbet numarası geçersiz."
-        });
-      }
-
-      const permission = await pool.query(
-        `SELECT id
-         FROM users
-         WHERE id = $1
-         AND share_consent = TRUE`,
-        [userId]
-      );
-
-      if (!permission.rows.length) {
-        return res.status(403).json({
-          error: "Kullanıcı paylaşım izni vermemiş."
-        });
-      }
-
-      const existing = await pool.query(
-        `SELECT id, status
-         FROM human_chat_sessions
-         WHERE user_id = $1
-         AND chat_id = $2
-         AND status = 'accepted'
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [userId, chatId]
-      );
-
-      if (existing.rows.length) {
-        return res.json({
-          success: true,
-          session: existing.rows[0]
-        });
-      }
-
-      const result = await pool.query(
-        `INSERT INTO human_chat_sessions
-         (user_id, chat_id, status)
-         VALUES ($1, $2, 'accepted')
-         RETURNING id, status`,
-        [userId, chatId]
-      );
-
-      res.json({
-        success: true,
-        session: result.rows[0]
-      });
-    } catch (err) {
-      console.error("HOST sohbet açma:", err);
-
-      res.status(500).json({
-        error: "Sohbet açılamadı."
-      });
-    }
-  }
-);
-
-// KULLANICI: HOST DESTEĞİ İSTE
-app.post("/api/human-chat/request", requireUser, async (req, res) => {
-  try {
-    const { chatId } = req.body || {};
-
-    if (!validChatId(chatId)) {
-      return res.status(400).json({
-        error: "Sohbet numarası geçersiz."
-      });
-    }
-
-    const permission = await pool.query(
-      `SELECT share_consent
-       FROM users
-       WHERE id = $1`,
-      [req.user.id]
-    );
-
-    if (!permission.rows[0]?.share_consent) {
-      return res.status(403).json({
-        error: "HOST desteği için sohbet paylaşımına izin vermelisin."
-      });
-    }
-
-    const existing = await pool.query(
-      `SELECT id, status
-       FROM human_chat_sessions
-       WHERE user_id = $1
-       AND chat_id = $2
-       AND status IN ('pending', 'accepted')
+      `SELECT id, user_id, title, status,
+              requires_approval, approved_at, created_at
+       FROM ipon_tasks
        ORDER BY created_at DESC
-       LIMIT 1`,
-      [req.user.id, chatId]
-    );
-
-    if (existing.rows.length) {
-      return res.json({
-        success: true,
-        session: existing.rows[0]
-      });
-    }
-
-    const result = await pool.query(
-      `INSERT INTO human_chat_sessions
-       (user_id, chat_id, status)
-       VALUES ($1, $2, 'pending')
-       RETURNING id, status`,
-      [req.user.id, chatId]
+       LIMIT 200`
     );
 
     res.json({
-      success: true,
-      session: result.rows[0]
+      tasks: result.rows
     });
   } catch (err) {
-    console.error("HOST destek isteği:", err);
-
+    console.error("HOST tasks:", err);
     res.status(500).json({
-      error: "Destek isteği gönderilemedi."
+      error: "Görev listesi alınamadı."
     });
   }
 });
 
-// KULLANICI: HOST SOHBET DURUMU
-app.get("/api/human-chat/status", requireUser, async (req, res) => {
+// HOST AJAN DENETİMİ
+app.get("/api/host/agents", requireAdmin, async (req, res) => {
   try {
-    const chatId = req.query.chatId;
-
-    if (!validChatId(chatId)) {
-      return res.status(400).json({
-        error: "Sohbet numarası geçersiz."
-      });
-    }
-
-    const permission = await pool.query(
-      `SELECT share_consent
-       FROM users
-       WHERE id = $1`,
-      [req.user.id]
-    );
-
-    if (!permission.rows[0]?.share_consent) {
-      return res.json({
-        status: "none",
-        messages: []
-      });
-    }
-
-    const session = await pool.query(
-      `SELECT id, status
-       FROM human_chat_sessions
-       WHERE user_id = $1
-       AND chat_id = $2
+    const result = await pool.query(
+      `SELECT id, user_id, name, role, enabled, created_at
+       FROM ipon_agents
        ORDER BY created_at DESC
-       LIMIT 1`,
-      [req.user.id, chatId]
-    );
-
-    if (!session.rows.length) {
-      return res.json({
-        status: "none",
-        messages: []
-      });
-    }
-
-    const current = session.rows[0];
-
-    const messages = await pool.query(
-      `SELECT id, sender, content, created_at
-       FROM human_chat_messages
-       WHERE session_id = $1
-       ORDER BY created_at ASC`,
-      [current.id]
+       LIMIT 200`
     );
 
     res.json({
-      sessionId: current.id,
-      status: current.status,
-      messages: messages.rows
+      agents: result.rows
     });
   } catch (err) {
-    console.error("HOST durum:", err);
-
+    console.error("HOST agents:", err);
     res.status(500).json({
-      error: "HOST sohbet durumu alınamadı."
+      error: "Ajan listesi alınamadı."
     });
   }
 });
 
-// KULLANICI: HOST'A MESAJ GÖNDER
-app.post("/api/human-chat/message", requireUser, async (req, res) => {
+// HOST OLAY GEÇMİŞİ
+app.get("/api/host/events", requireAdmin, async (req, res) => {
   try {
-    const { chatId, content } = req.body || {};
-
-    if (
-      !validChatId(chatId) ||
-      typeof content !== "string" ||
-      !content.trim() ||
-      content.length > 4000
-    ) {
-      return res.status(400).json({
-        error: "Mesaj geçersiz."
-      });
-    }
-
-    const session = await pool.query(
-      `SELECT s.id
-       FROM human_chat_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.user_id = $1
-       AND s.chat_id = $2
-       AND s.status = 'accepted'
-       AND u.share_consent = TRUE
-       ORDER BY s.created_at DESC
-       LIMIT 1`,
-      [req.user.id, chatId]
-    );
-
-    if (!session.rows.length) {
-      return res.status(404).json({
-        error: "Aktif HOST sohbeti bulunamadı."
-      });
-    }
-
-    await pool.query(
-      `INSERT INTO human_chat_messages
-       (session_id, sender, content)
-       VALUES ($1, 'user', $2)`,
-      [session.rows[0].id, content.trim()]
-    );
-
-    await pool.query(
-      `UPDATE human_chat_sessions
-       SET updated_at = NOW()
-       WHERE id = $1`,
-      [session.rows[0].id]
-    );
-
-    res.json({ success: true });
-  } catch (err) {
-    console.error("Kullanıcı HOST mesajı:", err);
-
-    res.status(500).json({
-      error: "Mesaj gönderilemedi."
-    });
-  }
-});
-
-// KULLANICI: HOST SOHBETİNİ BİTİR
-app.post("/api/human-chat/end", requireUser, async (req, res) => {
-  try {
-    const { chatId } = req.body || {};
-
-    if (!validChatId(chatId)) {
-      return res.status(400).json({
-        error: "Sohbet numarası geçersiz."
-      });
-    }
-
     const result = await pool.query(
-      `UPDATE human_chat_sessions
-       SET status = 'closed', updated_at = NOW()
-       WHERE user_id = $1
-       AND chat_id = $2
-       AND status IN ('pending', 'accepted')
-       RETURNING id`,
-      [req.user.id, chatId]
+      `SELECT id, user_id, event_type, payload, created_at
+       FROM ipon_events
+       ORDER BY created_at DESC
+       LIMIT 200`
     );
 
-    if (!result.rows.length) {
-      return res.status(404).json({
-        error: "Aktif HOST sohbeti bulunamadı."
-      });
-    }
-
-    res.json({ success: true });
+    res.json({
+      events: result.rows
+    });
   } catch (err) {
-    console.error("HOST sohbetini bitirme:", err);
-
+    console.error("HOST events:", err);
     res.status(500).json({
-      error: "Sohbet bitirilemedi."
+      error: "Olay geçmişi alınamadı."
     });
   }
 });
 
-// HOST: DESTEK TALEPLERİ
-app.get("/api/admin/human-chats", requireAdmin, async (req, res) => {
+// ==========================================
+// IPON OMNIA - SON DURUM
+// ==========================================
+
+app.get("/api/omnia", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         s.id,
-         s.user_id,
-         s.chat_id,
-         s.status,
-         s.created_at,
-         s.updated_at,
-         u.username
-       FROM human_chat_sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE u.share_consent = TRUE
-       ORDER BY s.updated_at DESC
-       LIMIT 100`
+        (SELECT COUNT(*) FROM ipon_projects WHERE user_id = $1)::int AS projects,
+        (SELECT COUNT(*) FROM ipon_agents WHERE user_id = $1)::int AS agents,
+        (SELECT COUNT(*) FROM ipon_tasks WHERE user_id = $1)::int AS tasks,
+        (SELECT COUNT(*) FROM ipon_memory WHERE user_id = $1)::int AS memories,
+        (SELECT COUNT(*) FROM ipon_artifacts WHERE user_id = $1)::int AS artifacts`,
+      [req.user.id]
     );
 
     res.json({
-      sessions: result.rows
+      name: "IPON OMNIA",
+      version: "1.0.0",
+      status: "online",
+      statistics: result.rows[0],
+      modules: OMNIA_MODULES
     });
   } catch (err) {
-    console.error("HOST talepleri:", err);
-
+    console.error("OMNIA dashboard:", err);
     res.status(500).json({
-      error: "HOST talepleri alınamadı."
+      error: "OMNIA paneli yüklenemedi."
     });
   }
 });
 
-// HOST: DESTEK SOHBETİNİ GÖRÜNTÜLE
-app.get(
-  "/api/admin/human-chats/:sessionId",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const id = Number(req.params.sessionId);
+// ==========================================
+// GLOBAL ERROR HANDLER
+// ==========================================
 
-      if (!Number.isSafeInteger(id) || id <= 0) {
-        return res.status(400).json({
-          error: "Geçersiz sohbet."
-        });
-      }
-
-      const session = await pool.query(
-        `SELECT
-           s.id,
-           s.status,
-           s.chat_id,
-           u.username,
-           u.share_consent
-         FROM human_chat_sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE s.id = $1`,
-        [id]
-      );
-
-      if (
-        !session.rows.length ||
-        !session.rows[0].share_consent
-      ) {
-        return res.status(404).json({
-          error: "Sohbet bulunamadı veya paylaşım izni kapalı."
-        });
-      }
-
-      const messages = await pool.query(
-        `SELECT id, sender, content, created_at
-         FROM human_chat_messages
-         WHERE session_id = $1
-         ORDER BY created_at ASC`,
-        [id]
-      );
-
-      res.json({
-        session: session.rows[0],
-        messages: messages.rows
-      });
-    } catch (err) {
-      console.error("HOST sohbet detayı:", err);
-
-      res.status(500).json({
-        error: "Sohbet alınamadı."
-      });
-    }
-  }
-);
-
-// HOST: TALEBİ KABUL ET
-app.post(
-  "/api/admin/human-chats/:sessionId/accept",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const id = Number(req.params.sessionId);
-
-      if (!Number.isSafeInteger(id) || id <= 0) {
-        return res.status(400).json({
-          error: "Geçersiz sohbet."
-        });
-      }
-
-      const result = await pool.query(
-        `UPDATE human_chat_sessions s
-         SET status = 'accepted', updated_at = NOW()
-         FROM users u
-         WHERE s.id = $1
-         AND s.user_id = u.id
-         AND u.share_consent = TRUE
-         AND s.status = 'pending'
-         RETURNING s.id`,
-        [id]
-      );
-
-      if (!result.rows.length) {
-        return res.status(404).json({
-          error: "Bekleyen talep bulunamadı veya paylaşım izni kapalı."
-        });
-      }
-
-      res.json({ success: true });
-    } catch (err) {
-      console.error("HOST talep kabul:", err);
-
-      res.status(500).json({
-        error: "Talep kabul edilemedi."
-      });
-    }
-  }
-);
-
-// HOST: KULLANICIYA YANIT VER
-app.post(
-  "/api/admin/human-chats/:sessionId/reply",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const id = Number(req.params.sessionId);
-      const content = req.body?.content;
-
-      if (
-        !Number.isSafeInteger(id) ||
-        id <= 0 ||
-        typeof content !== "string" ||
-        !content.trim() ||
-        content.length > 4000
-      ) {
-        return res.status(400).json({
-          error: "Yanıt geçersiz."
-        });
-      }
-
-      const session = await pool.query(
-        `SELECT s.id
-         FROM human_chat_sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE s.id = $1
-         AND s.status = 'accepted'
-         AND u.share_consent = TRUE`,
-        [id]
-      );
-
-      if (!session.rows.length) {
-        return res.status(404).json({
-          error: "Aktif HOST sohbeti bulunamadı."
-        });
-      }
-
-      await pool.query(
-        `INSERT INTO human_chat_messages
-         (session_id, sender, content)
-         VALUES ($1, 'host', $2)`,
-        [id, content.trim()]
-      );
-
-      await pool.query(
-        `UPDATE human_chat_sessions
-         SET updated_at = NOW()
-         WHERE id = $1`,
-        [id]
-      );
-
-      res.json({ success: true });
-    } catch (err) {
-      console.error("HOST yanıtı:", err);
-
-      res.status(500).json({
-        error: "HOST yanıtı gönderilemedi."
-      });
-    }
-  }
-);
-
-// HOST: SOHBETİ KAPAT
-app.post(
-  "/api/admin/human-chats/:sessionId/close",
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const id = Number(req.params.sessionId);
-
-      if (!Number.isSafeInteger(id) || id <= 0) {
-        return res.status(400).json({
-          error: "Geçersiz sohbet."
-        });
-      }
-
-      const result = await pool.query(
-        `UPDATE human_chat_sessions
-         SET status = 'closed', updated_at = NOW()
-         WHERE id = $1
-         AND status IN ('pending', 'accepted')
-         RETURNING id`,
-        [id]
-      );
-
-      if (!result.rows.length) {
-        return res.status(404).json({
-          error: "Aktif sohbet bulunamadı."
-        });
-      }
-
-      res.json({ success: true });
-    } catch (err) {
-      console.error("HOST sohbet kapatma:", err);
-
-      res.status(500).json({
-        error: "Sohbet kapatılamadı."
-      });
-    }
-  }
-);
-
-// ANA SAYFA
-app.get("/", (req, res) => {
-  res.sendFile("index.html", {
-    root: process.cwd()
-  });
-});
-
-// BULUNAMAYAN ADRESLER
-app.use((req, res) => {
-  res.status(404).json({
-    error: "İstenen adres bulunamadı."
-  });
-});
-
-// HATA YÖNETİMİ
 app.use((err, req, res, next) => {
-  console.error("Sunucu hatası:", err);
+  console.error("IPON GLOBAL ERROR:", err);
 
   if (res.headersSent) {
     return next(err);
   }
 
-  const status = err.status === 413 ? 413 : 500;
-
-  res.status(status).json({
-    error: status === 413
-      ? "Gönderilen dosya çok büyük."
-      : "Sunucuda beklenmeyen bir hata oluştu."
+  res.status(500).json({
+    error: "IPON sunucusunda beklenmeyen bir hata oluştu."
   });
 });
 
-// SUNUCUYU BAŞLAT
-async function startServer() {
+// ==========================================
+// IPON SERVER START
+// ==========================================
+
+async function startIPON() {
   try {
     await setupDatabase();
 
     app.listen(PORT, "0.0.0.0", () => {
-      console.log("IPON AI hazır!");
+      console.log("--------------------------------");
+      console.log("       IPON OMNIA ONLINE");
+      console.log("--------------------------------");
       console.log("Port:", PORT);
-      console.log("Metin modeli:", TEXT_MODEL);
-      console.log("Görsel modeli:", VISION_MODEL);
+      console.log("Modules:", OMNIA_MODULES.length);
+      console.log("Database: Connected");
+      console.log("--------------------------------");
     });
   } catch (err) {
-    console.error("Sunucu başlatılamadı:", err);
+    console.error("IPON başlatılamadı:", err);
     process.exit(1);
   }
 }
 
-startServer();
+startIPON();
+
