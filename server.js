@@ -360,7 +360,153 @@ Bu talimat Türkiye saatiyle gün sonuna kadar tüm kullanıcılara uygulanır. 
 }
   return prompt;
 }
+// ==========================================
+// IPON AI CHAT ENGINE
+// ==========================================
+app.post("/api/chat", requireUser, async (req, res) => {
+  try {
+    const {
+      messages,
+      mode,
+      trollMode,
+      codeMode,
+      image,
+      chatId
+    } = req.body || {};
 
+    if (!Array.isArray(messages) || !validChatId(chatId)) {
+      return res.status(400).json({
+        error: "Sohbet bilgileri geçersiz."
+      });
+    }
+
+    const cleanMessages = messages
+      .filter(m =>
+        m &&
+        ["user", "assistant"].includes(m.role) &&
+        typeof m.content === "string" &&
+        m.content.trim()
+      )
+      .slice(-20)
+      .map(m => ({
+        role: m.role,
+        content: m.content.slice(0, 12000)
+      }));
+
+    if (!cleanMessages.length ||
+        cleanMessages[cleanMessages.length - 1].role !== "user") {
+      return res.status(400).json({
+        error: "Önce bir mesaj yazmalısın."
+      });
+    }
+
+    const userResult = await pool.query(
+      `SELECT bad_mode_allowed FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+
+    if (!userResult.rows.length) {
+      return res.status(401).json({
+        error: "Kullanıcı bulunamadı."
+      });
+    }
+
+    const allowedBadMode =
+      userResult.rows[0].bad_mode_allowed === true;
+
+    const selectedMode =
+      mode === "bad" && allowedBadMode ? "bad" : "good";
+
+    const globalResult = await pool.query(
+      `SELECT instruction
+       FROM ipon_global_behavior
+       WHERE id = 1
+       AND active_until >= CURRENT_DATE
+       LIMIT 1`
+    );
+
+    const globalInstruction =
+      globalResult.rows[0]?.instruction || "";
+
+    const systemPrompt = getSystemPrompt({
+      mode: selectedMode,
+      codeMode: codeMode === true,
+      trollMode: trollMode === true,
+      globalInstruction
+    });
+
+    const apiMessages = [
+      { role: "system", content: systemPrompt },
+      ...cleanMessages
+    ];
+
+    const safeImage = safeImageData(image);
+
+    if (image && !safeImage) {
+      return res.status(400).json({
+        error: "Fotoğraf biçimi geçersiz veya dosya çok büyük."
+      });
+    }
+
+    if (safeImage) {
+      const last = apiMessages[apiMessages.length - 1];
+
+      last.content = [
+        {
+          type: "text",
+          text: last.content || "Bu fotoğrafı incele."
+        },
+        {
+          type: "image_url",
+          image_url: {
+            url: safeImage.url
+          }
+        }
+      ];
+    }
+
+    const answer = await groqChat(
+      apiMessages,
+      safeImage
+        ? { model: VISION_MODEL, maxTokens: 1400 }
+        : { maxTokens: 1400 }
+    );
+
+    const savedMessages = [
+      ...cleanMessages,
+      {
+        role: "assistant",
+        content: answer
+      }
+    ];
+
+    await pool.query(
+      `INSERT INTO ipon_chat_logs
+        (user_id, chat_id, messages, updated_at)
+       VALUES ($1, $2, $3::jsonb, NOW())
+       ON CONFLICT (user_id, chat_id)
+       DO UPDATE SET
+         messages = EXCLUDED.messages,
+         updated_at = NOW()`,
+      [
+        req.user.id,
+        chatId,
+        JSON.stringify(savedMessages)
+      ]
+    );
+
+    res.json({ reply: answer });
+
+  } catch (err) {
+    console.error("IPON sohbet hatası:", err);
+
+    res.status(err.status === 429 ? 429 : 500).json({
+      error: err.status === 429
+        ? "Şu anda çok fazla istek var. Biraz sonra tekrar dene."
+        : "IPON AI yanıt oluşturamadı. Sunucu kayıtlarını kontrol et."
+    });
+  }
+});
 // SEO
 app.get("/robots.txt", (req, res) => {
   res.type("text/plain").send(
