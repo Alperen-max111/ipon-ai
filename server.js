@@ -11,7 +11,7 @@ import {
 import { promisify } from "node:util";
 
 const app = express();
-app.use(express.static(__dirname));
+app.use(express.static(process.cwd()));
 const { Pool } = pg;
 const scrypt = promisify(scryptCallback);
 
