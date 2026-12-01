@@ -803,6 +803,7 @@ body[data-theme] .auth-logo{
  <div id="chatList"></div>
 <div class="sidebar-user">
   <div id="usernameLabel"></div>
+  <div id="xpLabel">⭐ 0 XP</div>
   <div class="privacy-box">
   <button class="privacy-button" id="privacyButton">
     🔒 Sohbet paylaşımı
@@ -1157,7 +1158,12 @@ function startXPTracking() {
         method: "POST"
       });
 
-      console.log("IPON XP:", data.xp);
+     userInfo = { ...userInfo, xp: data.xp, active_seconds: data.active_seconds };
+
+$("xpLabel").textContent =
+  "⭐ " + Number(data.xp || 0).toLocaleString("tr-TR") + " XP";
+
+localStorage.setItem("ipon_user_info", JSON.stringify(userInfo));
     } catch (error) {
       console.error("XP gönderilemedi:", error);
     }
@@ -1204,6 +1210,7 @@ function showApp(){
  document.querySelector(".seo-content").classList.add("hidden");
  $("bookAd").classList.add("hidden");
  $("usernameLabel").textContent=userInfo?.username||"Kullanıcı";
+  $("xpLabel").textContent = "⭐ " + Number(userInfo?.xp || 0).toLocaleString("tr-TR") + " XP";
 }
 
 // API İSTEĞİ
