@@ -1,5 +1,6 @@
 
 import express from "express";
+const path = require("path");
 import cors from "cors";
 import pg from "pg";
 import {
@@ -11,6 +12,7 @@ import {
 import { promisify } from "node:util";
 
 const app = express();
+app.use(express.static(__dirname));
 const { Pool } = pg;
 const scrypt = promisify(scryptCallback);
 
