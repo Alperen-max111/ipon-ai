@@ -366,7 +366,15 @@ async function setupDatabase() {
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS bad_mode_allowed BOOLEAN NOT NULL DEFAULT FALSE
   `);
+await pool.query(`
+  ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS xp BIGINT NOT NULL DEFAULT 0
+`);
 
+await pool.query(`
+  ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS active_seconds BIGINT NOT NULL DEFAULT 0
+`);
   await pool.query(`
     ALTER TABLE users
     ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
