@@ -1383,7 +1383,7 @@ async function loadBadModePermission(){
 
   $("badMode").title=badModeAllowed
    ?"Kötü mod iznin açık."
-   :"Kötü modu kullanmak için HOST izni gerekiyor.";
+   :"Kötü Mod için 10.000 XP gerekiyor.";
 
   return badModeAllowed;
  }catch{
@@ -1400,8 +1400,8 @@ function setMode(value){
   mode="good";
   $("goodMode").classList.add("active");
   $("badMode").classList.remove("active");
-  $("modeInfo").textContent="Kötü modu kullanmak için HOST'tan izin almalısın.";
-  alert("😈 Kötü modu kullanmak için HOST izni gerekiyor.");
+ $("modeInfo").textContent="Kötü Mod için 10.000 XP gerekiyor.";
+  alert("😈 Kötü Mod için 10.000 XP gerekiyor.");
   return;
  }
  mode=value;
