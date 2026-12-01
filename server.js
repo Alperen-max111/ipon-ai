@@ -793,18 +793,21 @@ app.post("/api/chat", requireUser, async (req, res) => {
       codeMode
     } = req.body || {};
 
-    if (mode === "bad") {
-      const permission = await pool.query(
-        `SELECT bad_mode_allowed FROM users WHERE id = $1`,
-        [req.user.id]
-      );
+   if (mode === "bad") {
+  const permission = await pool.query(
+    `SELECT bad_mode_allowed, xp FROM users WHERE id = $1`,
+    [req.user.id]
+  );
 
-      if (!permission.rows[0]?.bad_mode_allowed) {
-        return res.status(403).json({
-          error: "Kötü modu kullanmak için HOST izni gerekiyor."
-        });
-      }
-    }
+  const user = permission.rows[0];
+  const hasBadMode = user?.bad_mode_allowed || Number(user?.xp || 0) >= 10000;
+
+  if (!hasBadMode) {
+    return res.status(403).json({
+      error: "Kötü Mod için 10.000 XP gerekiyor."
+    });
+  }
+}
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return res.status(400).json({
