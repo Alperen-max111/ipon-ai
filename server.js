@@ -941,6 +941,99 @@ const globalInstruction = globalBehaviorResult.rows[0]?.instruction || "";
   }
 });
 
+// ELEVENLABS - MÜZİK OLUŞTURMA
+app.post("/api/music/generate", requireUser, async (req, res) => {
+  try {
+    if (!ELEVENLABS_API_KEY) {
+      return res.status(503).json({
+        error: "ElevenLabs API anahtarı tanımlanmamış."
+      });
+    }
+
+    const { prompt, genre, tempo, duration } = req.body || {};
+
+    const genres = {
+      pop: "pop",
+      rock: "rock",
+      electronic: "electronic",
+      classical: "classical",
+      lofi: "lo-fi",
+      jazz: "jazz"
+    };
+
+    const tempos = {
+      slow: "slow tempo",
+      medium: "medium tempo",
+      fast: "fast tempo"
+    };
+
+    const lengths = [30, 60, 120, 180];
+
+    if (
+      typeof prompt !== "string" ||
+      !prompt.trim() ||
+      prompt.length > 1000
+    ) {
+      return res.status(400).json({
+        error: "Müzik açıklaması geçersiz."
+      });
+    }
+
+    if (
+      !genres[genre] ||
+      !tempos[tempo] ||
+      !lengths.includes(Number(duration))
+    ) {
+      return res.status(400).json({
+        error: "Müzik tercihleri geçersiz."
+      });
+    }
+
+    const musicPrompt =
+      `${prompt.trim()}. Genre: ${genres[genre]}. ` +
+      `Tempo: ${tempos[tempo]}. Create an original song.`;
+
+    const response = await fetch(
+      "https://api.elevenlabs.io/v1/music",
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+          prompt: musicPrompt,
+          music_length_ms: Number(duration) * 1000,
+          model_id: "music_v2_5"
+        })
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("ElevenLabs müzik hatası:", response.status, errorText);
+
+      return res.status(502).json({
+        error: "Müzik oluşturulamadı. API anahtarını ve müzik erişimini kontrol et."
+      });
+    }
+
+    const audio = Buffer.from(await response.arrayBuffer());
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Length", audio.length);
+    res.send(audio);
+
+  } catch (error) {
+    console.error("Müzik oluşturma hatası:", error);
+
+    res.status(500).json({
+      error: "Müzik oluşturulurken sunucu hatası oluştu."
+    });
+  }
+});
+
 // ELEVENLABS - YAZIYI SESE ÇEVİRME
 app.post("/api/tts", requireUser, async (req, res) => {
   try {
