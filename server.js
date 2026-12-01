@@ -19,7 +19,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const DATABASE_URL = process.env.DATABASE_URL;
 const TOKEN_SECRET = process.env.TOKEN_SECRET || ADMIN_PASSWORD;
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
-const TEXT_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+const TEXT_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
 
 if (!GROQ_API_KEY || !ADMIN_PASSWORD || !DATABASE_URL) {
