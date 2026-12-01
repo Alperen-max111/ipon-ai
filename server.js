@@ -595,7 +595,57 @@ app.post("/api/auth/login", async (req, res) => {
     });
   }
 });
+// AKTİF SÜRE VE XP SİSTEMİ
+app.post("/api/activity/ping", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      WITH previous AS (
+        SELECT id, active_seconds, xp_last_heartbeat
+        FROM users
+        WHERE id = $1
+        FOR UPDATE
+      ),
+      earned AS (
+        SELECT
+          id,
+          active_seconds,
+          CASE
+            WHEN xp_last_heartbeat IS NULL THEN 0
+            ELSE LEAST(
+              60,
+              GREATEST(
+                0,
+                FLOOR(EXTRACT(EPOCH FROM (NOW() - xp_last_heartbeat)))::BIGINT
+              )
+            )
+          END AS added_seconds
+        FROM previous
+      )
+      UPDATE users AS u
+      SET
+        active_seconds = u.active_seconds + e.added_seconds,
+        xp = u.xp +
+          (
+            FLOOR((u.active_seconds + e.added_seconds) / 60.0)
+            - FLOOR(u.active_seconds / 60.0)
+          ) * 5,
+        xp_last_heartbeat = NOW()
+      FROM earned AS e
+      WHERE u.id = e.id
+      RETURNING u.xp, u.active_seconds
+    `, [req.user.id]);
 
+    res.json({
+      xp: Number(result.rows[0]?.xp || 0),
+      active_seconds: Number(result.rows[0]?.active_seconds || 0)
+    });
+  } catch (err) {
+    console.error("XP sistemi hatası:", err);
+    res.status(500).json({
+      error: "XP güncellenemedi."
+    });
+  }
+});
 // KULLANICI BİLGİSİ
 app.get("/api/auth/me", requireUser, async (req, res) => {
   try {
