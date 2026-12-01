@@ -846,7 +846,30 @@ body[data-theme] .auth-logo{
  <label for="hostMemory">Sadece HOST oturumunda kullanılacak bilgiler:</label>
  <textarea id="hostMemory" placeholder="IPON AI'nin yalnızca HOST oturumunda kullanmasını istediğin bilgileri yaz..."></textarea>
  <button id="saveMemory">💾 Bilgileri Kaydet</button>
+<hr>
 
+<h3>🌐 Tüm Kullanıcılar İçin Günlük IPON Talimatı</h3>
+
+<p>
+  Buraya yazdığın davranış tüm kullanıcılara uygulanır.
+  Türkiye saatiyle 00.00'da otomatik kapanır.
+</p>
+
+<textarea
+  id="globalBehaviorInput"
+  maxlength="3000"
+  placeholder="Örn: Bugün gizemli davran..."
+></textarea>
+
+<button id="saveGlobalBehavior">
+  🌐 Herkese Uygula
+</button>
+
+<button id="disableGlobalBehavior" style="background:#9d3e50">
+  ⏹ Talimatı Kapat
+</button>
+
+<p id="globalBehaviorStatus"></p>
  <hr>
  <h3 class="host-title">🔐 Kötü Mod İzinleri</h3>
  <p class="host-muted">Bir kullanıcıya kötü mod izni verebilir veya geri alabilirsin. Yeni kullanıcıların izni varsayılan olarak kapalıdır.</p>
@@ -1746,6 +1769,7 @@ $("loginButton").onclick=async()=>{
   $("adminPassword").value="";
 
   showAdminPanel();
+   await loadGlobalBehavior();
   $("hostMemory").value=localStorage.getItem("ipon_host_memory")||"";
 
   await loadHostUsers();
@@ -1776,7 +1800,43 @@ $("saveMemory").onclick=()=>{
  localStorage.setItem("ipon_host_memory",$("hostMemory").value);
  alert("HOST bilgileri bu tarayıcıya kaydedildi.");
 };
+async function loadGlobalBehavior() {
+  const data = await request("/api/admin/global-behavior");
 
+  $("globalBehaviorInput").value = data.instruction || "";
+
+  $("globalBehaviorStatus").textContent = data.active
+    ? "🟢 Tüm kullanıcılarda aktif (00.00'da kapanır)."
+    : "⚪ Şu anda aktif talimat yok.";
+}
+
+async function saveGlobalBehavior(active) {
+  const instruction = $("globalBehaviorInput").value.trim();
+
+  if (active && !instruction) {
+    alert("Önce bir talimat yaz.");
+    return;
+  }
+
+  try {
+    await request("/api/admin/global-behavior", {
+      method: "POST",
+      body: JSON.stringify({ instruction, active })
+    });
+
+    await loadGlobalBehavior();
+
+    alert(active
+      ? "Talimat tüm kullanıcılara uygulandı."
+      : "Global talimat kapatıldı."
+    );
+  } catch (error) {
+    $("globalBehaviorStatus").textContent = error.message;
+  }
+}
+
+$("saveGlobalBehavior").onclick = () => saveGlobalBehavior(true);
+$("disableGlobalBehavior").onclick = () => saveGlobalBehavior(false);
 // HOST KÖTÜ MOD İZİNLERİ
 async function loadBadModeUsers(){
  if(!adminToken)return;
