@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -464,6 +463,14 @@ body[data-theme="purple"] .seo-content{background:#28183f;border-color:#563b79}
  }
  #settingsContent{padding:17px}
 }
+/* MÜZİK OLUŞTURMA */
+.music-prompt{width:100%;min-height:105px;padding:12px;border:1px solid #46516a;border-radius:10px;background:#111827;color:white;resize:vertical;margin:8px 0 12px}
+.music-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#musicStatus{font-size:13px;color:#c7cce0;min-height:22px;margin:8px 0}
+#musicPlayer{width:100%;margin-top:10px}
+#xpSpecialPanel{display:none;width:100%;margin-top:8px;background:#8a62d8}
+.music-help{font-size:12px;color:#aeb8d0}
+
 /* IPON AI - 18 TEMA */
 body[data-theme="midnight"]{--bg:#101522;--panel:#171f30;--card:#252e42;--accent:#6475ed;--fg:#fff}
 body[data-theme="ocean"]{--bg:#071c2c;--panel:#0d2b40;--card:#16445c;--accent:#16a6c9;--fg:#effaff}
@@ -804,6 +811,7 @@ body[data-theme] .auth-logo{
 <div class="sidebar-user">
   <div id="usernameLabel"></div>
   <div id="xpLabel">⭐ 0 XP</div>
+  <button id="xpSpecialPanel" type="button">🌟 Özel Kullanıcı Paneli</button>
   <div class="privacy-box">
   <button class="privacy-button" id="privacyButton">
     🔒 Sohbet paylaşımı
@@ -993,7 +1001,7 @@ body[data-theme] .auth-logo{
  <div class="voiceParticle" style="bottom:25%;left:15%;animation-delay:2s"></div>
  <div class="voiceParticle" style="bottom:20%;right:22%;animation-delay:.5s"></div>
 
- <div id="voiceTranscript">Konuşmak için mikrofon düğmesine bas.</div>
+   <div id="voiceTranscript">Konuşmak için mikrofon düğmesine bas.</div>
  <button id="voiceMic" type="button">🎙️</button>
  <button id="voiceExit" type="button">Sesli sohbeti bitir</button>
 </div>
@@ -1157,13 +1165,13 @@ function startXPTracking() {
       const data = await request("/api/activity/ping", {
         method: "POST"
       });
-
-     userInfo = { ...userInfo, xp: data.xp, active_seconds: data.active_seconds };
-
-$("xpLabel").textContent =
-  "⭐ " + Number(data.xp || 0).toLocaleString("tr-TR") + " XP";
-
-localStorage.setItem("ipon_user_info", JSON.stringify(userInfo));
+      const previousXP = Number(userInfo?.xp || 0);
+      userInfo = { ...userInfo, xp: data.xp, active_seconds: data.active_seconds };
+      updateXPDisplay(data.xp);
+      if (previousXP < 10000 && Number(data.xp || 0) >= 10000) {
+        await loadBadModePermission();
+        alert("🎉 10.000 XP'ye ulaştın! Kötü Mod açılma durumun güncellendi.");
+      }
     } catch (error) {
       console.error("XP gönderilemedi:", error);
     }
@@ -1210,7 +1218,7 @@ function showApp(){
  document.querySelector(".seo-content").classList.add("hidden");
  $("bookAd").classList.add("hidden");
  $("usernameLabel").textContent=userInfo?.username||"Kullanıcı";
-  $("xpLabel").textContent = "⭐ " + Number(userInfo?.xp || 0).toLocaleString("tr-TR") + " XP";
+  updateXPDisplay(userInfo?.xp || 0);
 }
 
 // API İSTEĞİ
@@ -1996,7 +2004,6 @@ $("viewUserChats").onclick=async()=>{
   (data.chats||[]).forEach(chat=>{
    const box=document.createElement("div");
    box.className="host-chat";
-
    const heading=document.createElement("h4");
    heading.textContent=chat.title||"Kullanıcı sohbeti";
    box.appendChild(heading);
@@ -2454,6 +2461,7 @@ const defaultSettings = {
   musicGenre: "pop",
   musicTempo: "medium",
   musicLength: "60",
+  musicPrompt: "",
   codeLanguage: "javascript",
   codeExplanation: true,
   defaultCodeMode: false
@@ -2623,28 +2631,39 @@ function showSettingsPage(page) {
 
   else if (page === "music") {
     html = `
-      <h2>🎵 Müzik tercihleri</h2>
-      <p class="setting-description">Müzik tercihlerini belirle.</p>
+      <h2>🎵 Müzik oluştur</h2>
+      <p class="setting-description">Nasıl bir müzik istediğini anlat; IPON AI seçtiğin tercihlere göre sunucudan müzik oluşturmayı isteyecek.</p>
+      ${settingGroup("Müzik açıklaması", "Örneğin: Sözsüz, enerjik, oyun videosuna uygun ve güçlü davullu bir parça.", `
+        <textarea id="musicPrompt" class="music-prompt" maxlength="1000" placeholder="Nasıl bir müzik olsun? (En fazla 1000 karakter)">${String(iponSettings.musicPrompt || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</textarea>
+      `)}
       ${settingGroup("Müzik türü", "Tercih ettiğin türü seç.", settingSelect("Tür", "musicGenre", [
-        ["pop","Pop"],
-        ["rock","Rock"],
-        ["electronic","Elektronik"],
-        ["classical","Klasik"],
-        ["lofi","Lo-fi"],
-        ["jazz","Jazz"]
+        ["pop","Pop"], ["rock","Rock"], ["electronic","Elektronik"],
+        ["classical","Klasik"], ["lofi","Lo-fi"], ["jazz","Jazz"]
       ]))}
       ${settingGroup("Tempo", "Müziğin hız tercihini seç.", settingSelect("Tempo", "musicTempo", [
-        ["slow","Yavaş"],
-        ["medium","Orta"],
-        ["fast","Hızlı"]
+        ["slow","Yavaş"], ["medium","Orta"], ["fast","Hızlı"]
       ]))}
       ${settingGroup("Süre", "Tercih ettiğin müzik süresini seç.", settingSelect("Süre", "musicLength", [
-        ["30","30 saniye"],
-        ["60","1 dakika"],
-        ["120","2 dakika"],
-        ["180","3 dakika"]
+        ["30","30 saniye"], ["60","1 dakika"], ["120","2 dakika"], ["180","3 dakika"]
       ]))}
-      <p>Bu tercihler kaydedilir; müzik oluşturma özelliği sunucuda henüz bulunmuyor.</p>
+      <div class="music-actions">
+        <button type="button" id="generateMusicButton">🎼 Müzik Oluştur</button>
+      </div>
+      <p id="musicStatus" role="status">Hazır. Müzik oluşturmak için açıklamanı yazıp düğmeye bas.</p>
+      <audio id="musicPlayer" controls style="display:none"></audio>
+      <p class="music-help">Müzik oluşturma için sunucuda /api/music/generate endpoint'i ve müzik servisi anahtarı etkin olmalıdır.</p>
+    `;
+  }
+
+  else if (page === "special") {
+    html = `
+      <h2>🌟 Özel kullanıcı paneli</h2>
+      <p class="setting-description">1.000.000 XP hedefine ulaştın.</p>
+      <div class="setting-group">
+        <h3>Özel panel koşulu tamamlandı</h3>
+        <p>Bu bölüm kullanıcı arayüzüdür. HOST veya yönetici yetkisi gibi güvenlik izinleri yalnızca sunucu tarafından doğrulanıp verilmelidir; bu ekran tek başına yetki kazandırmaz.</p>
+        <p>Mevcut XP: <b>${Number(userInfo?.xp || 0).toLocaleString("tr-TR")}</b></p>
+      </div>
     `;
   }
 
@@ -2741,6 +2760,19 @@ function showSettingsPage(page) {
     control.addEventListener("change", update);
   });
 
+  // Müzik açıklamasını da diğer tercihler gibi kaydet.
+  if (page === "music") {
+    const promptInput = $("musicPrompt");
+    const musicButton = $("generateMusicButton");
+    if (promptInput) {
+      promptInput.addEventListener("input", () => {
+        iponSettings.musicPrompt = promptInput.value;
+        saveSettings();
+      });
+    }
+    if (musicButton) musicButton.onclick = generateIPONMusic;
+  }
+
   // Tarayıcı seslerini yükle
   if (page === "sound") {
     const voiceSelect = $("iponVoiceSelect");
@@ -2777,6 +2809,98 @@ function showSettingsPage(page) {
   }
 }
 
+// MÜZİK OLUŞTURMA
+let generatedMusicUrl = null;
+async function generateIPONMusic() {
+  const promptInput = $("musicPrompt");
+  const status = $("musicStatus");
+  const button = $("generateMusicButton");
+  const player = $("musicPlayer");
+  if (!userToken) {
+    status.textContent = "Müzik oluşturmak için önce hesabına giriş yap.";
+    return;
+  }
+  const prompt = (promptInput?.value || "").trim();
+  if (!prompt) {
+    status.textContent = "Önce nasıl bir müzik istediğini yaz.";
+    promptInput?.focus();
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "⏳ Müzik oluşturuluyor...";
+  status.textContent = "IPON AI müziğini hazırlıyor. Bu işlem biraz sürebilir.";
+  player.pause();
+  player.removeAttribute("src");
+  player.style.display = "none";
+  if (generatedMusicUrl) {
+    URL.revokeObjectURL(generatedMusicUrl);
+    generatedMusicUrl = null;
+  }
+  try {
+    const response = await fetch(API + "/api/music/generate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + userToken
+      },
+      body: JSON.stringify({
+        prompt,
+        genre: iponSettings.musicGenre,
+        tempo: iponSettings.musicTempo,
+        duration: Number(iponSettings.musicLength || 60)
+      })
+    });
+    if (!response.ok) {
+      let message = "Müzik oluşturma isteği başarısız oldu.";
+      try {
+        const errorData = await response.json();
+        message = errorData.error || errorData.message || message;
+      } catch {}
+      throw new Error(message);
+    }
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("audio/")) {
+      const audioBlob = await response.blob();
+      generatedMusicUrl = URL.createObjectURL(audioBlob);
+    } else {
+      const result = await response.json();
+      const directUrl = result.audioUrl || result.audio_url || result.url;
+      if (directUrl) {
+        generatedMusicUrl = directUrl;
+      } else if (result.audioBase64 || result.audio) {
+        const encoded = String(result.audioBase64 || result.audio).replace(/^data:audio\/[^;]+;base64,/, "");
+        const binary = atob(encoded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        generatedMusicUrl = URL.createObjectURL(new Blob([bytes], {type: result.mimeType || "audio/mpeg"}));
+      } else {
+        throw new Error("Sunucu müzik dosyası bağlantısı döndürmedi. /api/music/generate yanıtını kontrol et.");
+      }
+    }
+    player.src = generatedMusicUrl;
+    player.style.display = "block";
+    status.textContent = "🎉 Müziğin hazır! Dinlemek için oynat düğmesine bas.";
+  } catch (error) {
+    console.error("IPON müzik oluşturma hatası:", error);
+    status.textContent = "Müzik oluşturulamadı: " + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "🎼 Müzik Oluştur";
+  }
+}
+
+// XP görünümünü ve XP ile açılan arayüzleri güncelle.
+function updateXPDisplay(xpValue) {
+  const xp = Math.max(0, Number(xpValue || 0));
+  if (userInfo) userInfo.xp = xp;
+  if ($("xpLabel")) {
+    $("xpLabel").textContent = "⭐ " + xp.toLocaleString("tr-TR") + " XP";
+  }
+  const specialButton = $("xpSpecialPanel");
+  if (specialButton) specialButton.style.display = xp >= 1000000 ? "block" : "none";
+  if (userInfo) localStorage.setItem("ipon_user_info", JSON.stringify(userInfo));
+}
+
 // Ayarlar penceresi
 $("settingsButton").onclick = () => {
   settingsModal.style.display = "flex";
@@ -2796,6 +2920,11 @@ settingsModal.onclick = event => {
 document.querySelectorAll(".settings-menu button").forEach(button => {
   button.onclick = () => showSettingsPage(button.dataset.setting);
 });
+
+$("xpSpecialPanel").onclick = () => {
+  settingsModal.style.display = "flex";
+  showSettingsPage("special");
+};
 
 // Tema başlangıcı
 setTheme(iponSettings.theme);
