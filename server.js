@@ -650,7 +650,7 @@ app.post("/api/activity/ping", requireUser, async (req, res) => {
 app.get("/api/auth/me", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, username FROM users WHERE id = $1`,
+      `SELECT id, username, xp, active_seconds FROM users WHERE id = $1`,
       [req.user.id]
     );
 
