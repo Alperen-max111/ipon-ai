@@ -938,10 +938,10 @@ app.post("/api/transcribe", requireUser, async (req, res) => {
       });
     }
 
-    const cleanBase64 = audioBase64.replace(
-      /^data:audio\/[^;]+;base64,/,
-      ""
-    );
+   const cleanBase64 = audioBase64.replace(
+  /^data:[^,]*;base64,/i,
+  ""
+).replace(/\s/g, "");
 
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleanBase64)) {
       return res.status(400).json({
