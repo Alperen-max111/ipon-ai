@@ -1134,10 +1134,39 @@ $("authForm").onsubmit=async e=>{
   $("authSubmit").disabled=false;
  }
 };
+// XP AKTİF KULLANIM TAKİBİ
+let xpTimer = null;
+let lastUserAction = 0;
 
+["click", "keydown", "mousemove", "touchstart"].forEach(eventName => {
+  document.addEventListener(eventName, () => {
+    lastUserAction = Date.now();
+  }, { passive: true });
+});
+
+function startXPTracking() {
+  if (xpTimer) clearInterval(xpTimer);
+
+  xpTimer = setInterval(async () => {
+    if (!userToken) return;
+    if (document.hidden) return;
+    if (Date.now() - lastUserAction > 60000) return;
+
+    try {
+      const data = await request("/api/activity/ping", {
+        method: "POST"
+      });
+
+      console.log("IPON XP:", data.xp);
+    } catch (error) {
+      console.error("XP gönderilemedi:", error);
+    }
+  }, 30000);
+}
 // UYGULAMAYI BAŞLAT
 async function startApp(){
  showApp();
+startXPTracking();
  await loadPrivacy();
  await loadBadModePermission();
  await loadChats();
