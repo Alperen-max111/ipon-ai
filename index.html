@@ -807,6 +807,10 @@ body[data-theme] .auth-logo{
  <div class="logo">IPON AI</div>
  <button class="newchat" id="newChat">＋ Yeni Sohbet</button>
  <div class="history-title">SOHBET GEÇMİŞİ</div>
+  <button id="infinityButton" type="button"
+style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#245bd6)">
+ 🌌 IPON INFINITY
+</button>
   <button id="homeworkButton"
  style="width:100%;margin-bottom:12px;background:#8b5cf6">
  📚 Sınıf Ödevleri
@@ -918,6 +922,19 @@ body[data-theme] .auth-logo{
   <button id="backToChat" style="background:#4659a8">💬 SOHBETE DÖN</button>
   <button id="logoutButton" style="background:#9d3e50">🚪 HOST ÇIKIŞI</button>
  </div>
+</section>
+  <section class="panel" id="infinityPanel" style="display:none;width:100%">
+  <h1 style="font-size:30px;color:#b99aff">🌌 IPON INFINITY</h1>
+  <p>IPON AI Mega Evren Kontrol Merkezi</p>
+
+  <div id="infinityStatus">Sistemler yükleniyor...</div>
+
+  <div id="infinityModules"
+  style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px">
+  </div>
+
+  <button id="infinityRefresh">🔄 Sistemleri Yenile</button>
+  <button id="infinityBack" style="background:#46516a">💬 Sohbete Dön</button>
 </section>
 <section class="panel" id="classHomeworkPanel" style="display:none">
   <h2>📚 SINIF ÖDEV PANOSU</h2>
@@ -3123,6 +3140,82 @@ $("addHomework").onclick = async () => {
     alert("Ödev paylaşılamadı: " + error.message);
   }
 };
+  // 🌌 IPON INFINITY CONTROL CENTER
+
+async function loadInfinityModules() {
+  const status = document.getElementById("infinityStatus");
+  const container = document.getElementById("infinityModules");
+
+  status.textContent = "Sistemler yükleniyor...";
+  container.replaceChildren();
+
+  try {
+    const data = await request("/api/omnia/status");
+    const modules = data.modules || [];
+
+    const enabledCount = modules.filter(m => m.enabled).length;
+    status.textContent =
+      `${modules.length} modül bulundu • ${enabledCount} modül aktif`;
+
+    modules.forEach(module => {
+      const card = document.createElement("div");
+      card.style.cssText =
+        "padding:18px;border:1px solid #6545a5;border-radius:14px;background:#171329";
+
+      const name = document.createElement("h3");
+      name.textContent = "🌌 " + module.key.replaceAll("_", " ");
+
+      const state = document.createElement("p");
+      state.textContent = module.enabled ? "🟢 AKTİF" : "🔴 KAPALI";
+
+      const toggle = document.createElement("button");
+      toggle.textContent = module.enabled ? "Devre dışı bırak" : "Etkinleştir";
+
+      toggle.addEventListener("click", async () => {
+        toggle.disabled = true;
+
+        try {
+          await request(
+            `/api/omnia/modules/${encodeURIComponent(module.key)}`,
+            {
+              method: "PUT",
+              body: JSON.stringify({
+                enabled: !module.enabled,
+                settings: module.settings || {}
+              })
+            }
+          );
+
+          await loadInfinityModules();
+        } catch (error) {
+          status.textContent = "Hata: " + error.message;
+          toggle.disabled = false;
+        }
+      });
+
+      card.append(name, state, toggle);
+      container.appendChild(card);
+    });
+  } catch (error) {
+    status.textContent = "Modüller yüklenemedi: " + error.message;
+  }
+}
+
+document.getElementById("infinityButton").addEventListener("click", () => {
+  document.getElementById("mainHeader").style.display = "none";
+  document.getElementById("chatView").style.display = "none";
+  document.getElementById("classHomeworkPanel").style.display = "none";
+  document.getElementById("infinityPanel").style.display = "block";
+  loadInfinityModules();
+});
+
+document.getElementById("infinityRefresh").addEventListener("click", loadInfinityModules);
+
+document.getElementById("infinityBack").addEventListener("click", () => {
+  document.getElementById("infinityPanel").style.display = "none";
+  document.getElementById("mainHeader").style.display = "";
+  document.getElementById("chatView").style.display = "";
+});
 // BAŞLAT
 checkSession();
 </script>
