@@ -3094,8 +3094,32 @@ async function loadClassHomeworks(){
         ? "📅 Son tarih: " + String(homework.due_date).slice(0,10)
         : "📅 Son tarih belirtilmedi.";
 
-      card.append(title, subject, description, author, due);
-      list.appendChild(card);
+     card.append(title, subject, description, author, due);
+
+// Yalnızca HOST silebilir.
+if(adminToken){
+  const deleteButton = document.createElement("button");
+  deleteButton.textContent = "🗑️ Ödevi Sil";
+  deleteButton.style.background = "#c0394b";
+
+  deleteButton.onclick = async () => {
+    if(!confirm("Bu ödevi tüm kullanıcılardan silmek istiyor musun?")) return;
+
+    try {
+      await request("/api/host/class-homework/" + homework.id, {
+        method: "DELETE"
+      });
+      alert("Ödev başarıyla silindi.");
+      loadClassHomeworks();
+    } catch(error) {
+      alert("Silinemedi: " + error.message);
+    }
+  };
+
+  card.appendChild(deleteButton);
+}
+
+list.appendChild(card);
     });
 
   } catch(error) {
