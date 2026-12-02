@@ -246,7 +246,18 @@ async function groqChat(messages, options = {}) {
   if (options.webSearch && (options.model || TEXT_MODEL) === TEXT_MODEL) {
     requestBody.tools = [{ type: "browser_search" }];
   }
+if (globalThis.ipon2DNextAllowed &&
+    Date.now() < globalThis.ipon2DNextAllowed) {
+  const wait = Math.ceil(
+    (globalThis.ipon2DNextAllowed - Date.now()) / 1000
+  );
 
+  return res.status(429).json({
+    error: `Çok fazla görsel isteği. ${wait} saniye bekle.`
+  });
+}
+
+globalThis.ipon2DNextAllowed = Date.now() + 30000;
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
     {
