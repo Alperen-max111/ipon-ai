@@ -421,7 +421,7 @@ app.post("/api/chat", requireUser, async (req, res) => {
       `SELECT instruction
        FROM ipon_global_behavior
        WHERE id = 1
-       AND active_until >= CURRENT_DATE
+       AND active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date
        LIMIT 1`
     );
 
@@ -2445,7 +2445,221 @@ app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
     res.status(500).json({ error: "İzin güncellenemedi." });
   }
 });
+// HOST - GLOBAL DAVRANIŞ TALİMATI
+app.get("/api/admin/global-behavior", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT instruction
+      FROM ipon_global_behavior
+      WHERE id = 1
+      AND active_until >= (NOW() AT TIME ZONE 'Europe/Istanbul')::date
+      LIMIT 1
+    `);
 
+    res.json({
+      instruction: r.rows[0]?.instruction || "",
+      active: !!r.rows[0]
+    });
+  } catch (e) {
+    console.error("Global davranış yükleme:", e);
+    res.status(500).json({ error: "Global talimat alınamadı." });
+  }
+});
+
+app.post("/api/admin/global-behavior", requireAdmin, async (req, res) => {
+  try {
+    const instruction = String(req.body?.instruction || "").trim();
+    const active = req.body?.active === true;
+
+    if (active && !instruction) {
+      return res.status(400).json({ error: "Talimat boş olamaz." });
+    }
+
+    if (instruction.length > 5000) {
+      return res.status(400).json({ error: "Talimat çok uzun." });
+    }
+
+    if (!active) {
+      await pool.query("DELETE FROM ipon_global_behavior WHERE id = 1");
+      return res.json({ success: true, active: false });
+    }
+
+    await pool.query(`
+      INSERT INTO ipon_global_behavior
+        (id, instruction, active_until, updated_at)
+      VALUES (
+        1,
+        $1,
+        (NOW() AT TIME ZONE 'Europe/Istanbul')::date,
+        NOW()
+      )
+      ON CONFLICT (id)
+      DO UPDATE SET
+        instruction = EXCLUDED.instruction,
+        active_until = EXCLUDED.active_until,
+        updated_at = NOW()
+    `, [instruction]);
+
+    res.json({ success: true, active: true });
+  } catch (e) {
+    console.error("Global davranış kaydetme:", e);
+    res.status(500).json({ error: "Global talimat kaydedilemedi." });
+  }
+});
+
+// HOST - KULLANICI SOHBETLERİNİ LİSTELE
+app.get("/api/admin/users/:id/chats", requireAdmin, async (req, res) => {
+  try {
+    const user = await pool.query(
+      "SELECT id, share_consent FROM users WHERE id = $1",
+      [req.params.id]
+    );
+
+    if (!user.rows.length) {
+      return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+    }
+
+    if (user.rows[0].share_consent !== true) {
+      return res.status(403).json({
+        error: "Kullanıcı sohbetlerini HOST ile paylaşmaya izin vermemiş."
+      });
+    }
+
+    const r = await pool.query(`
+      SELECT chat_id, messages, updated_at
+      FROM ipon_chat_logs
+      WHERE user_id = $1
+      ORDER BY updated_at DESC
+    `, [req.params.id]);
+
+    res.json({
+      chats: r.rows.map(chat => {
+        const messages = Array.isArray(chat.messages) ? chat.messages : [];
+        const firstMessage = messages.find(m => m.role === "user");
+
+        return {
+          chat_id: chat.chat_id,
+          messages,
+          updated_at: chat.updated_at,
+          title: String(firstMessage?.content || "Kullanıcı sohbeti")
+            .slice(0, 80)
+        };
+      })
+    });
+  } catch (e) {
+    console.error("HOST kullanıcı sohbetleri:", e);
+    res.status(500).json({ error: "Kullanıcı sohbetleri alınamadı." });
+  }
+});
+
+// HOST - KULLANICI SOHBETİNE KATIL
+app.post("/api/admin/users/:id/chats/:chatId/open", requireAdmin, async (req, res) => {
+  try {
+    const user = await pool.query(
+      "SELECT id, share_consent FROM users WHERE id = $1",
+      [req.params.id]
+    );
+
+    if (!user.rows.length) {
+      return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+    }
+
+    if (user.rows[0].share_consent !== true) {
+      return res.status(403).json({ error: "Kullanıcının paylaşım izni yok." });
+    }
+
+    const chat = await pool.query(
+      "SELECT chat_id FROM ipon_chat_logs WHERE user_id=$1 AND chat_id=$2",
+      [req.params.id, req.params.chatId]
+    );
+
+    if (!chat.rows.length) {
+      return res.status(404).json({ error: "Sohbet bulunamadı." });
+    }
+
+    const session = await pool.query(`
+      INSERT INTO human_chat_sessions
+        (user_id, chat_id, status, created_at, updated_at)
+      VALUES ($1, $2, 'accepted', NOW(), NOW())
+      RETURNING id
+    `, [req.params.id, req.params.chatId]);
+
+    res.json({
+      success: true,
+      sessionId: String(session.rows[0].id)
+    });
+  } catch (e) {
+    console.error("HOST sohbete katılma:", e);
+    res.status(500).json({ error: "Sohbete katılınamadı." });
+  }
+});
+
+// HOST - SOHBETİ GÖRÜNTÜLE
+app.get("/api/admin/human-chats/:id", requireAdmin, async (req, res) => {
+  try {
+    const session = await pool.query(`
+      SELECT s.id, s.user_id, s.chat_id, s.status, u.username
+      FROM human_chat_sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.id = $1
+    `, [req.params.id]);
+
+    if (!session.rows.length) {
+      return res.status(404).json({ error: "HOST sohbeti bulunamadı." });
+    }
+
+    const messages = await pool.query(`
+      SELECT id, sender, content, created_at
+      FROM human_chat_messages
+      WHERE session_id = $1
+      ORDER BY created_at ASC
+    `, [req.params.id]);
+
+    res.json({
+      session: session.rows[0],
+      messages: messages.rows
+    });
+  } catch (e) {
+    console.error("HOST sohbet görüntüleme:", e);
+    res.status(500).json({ error: "HOST sohbeti açılamadı." });
+  }
+});
+
+// HOST - SOHBETE MESAJ GÖNDER
+app.post("/api/admin/human-chats/:id/reply", requireAdmin, async (req, res) => {
+  try {
+    const content = String(req.body?.content || "").trim();
+
+    if (!content || content.length > 5000) {
+      return res.status(400).json({ error: "Mesaj boş veya çok uzun." });
+    }
+
+    const session = await pool.query(
+      "SELECT id, status FROM human_chat_sessions WHERE id = $1",
+      [req.params.id]
+    );
+
+    if (!session.rows.length || session.rows[0].status === "closed") {
+      return res.status(404).json({ error: "Aktif sohbet bulunamadı." });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO human_chat_messages (session_id, sender, content)
+      VALUES ($1, 'host', $2)
+      RETURNING id, sender, content, created_at
+    `, [req.params.id, content]);
+
+    await pool.query(
+      "UPDATE human_chat_sessions SET updated_at = NOW() WHERE id = $1",
+      [req.params.id]
+    );
+
+    res.json({ success: true, message: result.rows[0] });
+  } catch (e) {
+    console.error("HOST mesaj gönderme:", e);
+    res.status(500).json({ error: "HOST mesajı gönderilemedi." });
+  }
+});
 // HOST destek talepleri
 app.get("/api/admin/human-chats", requireAdmin, async (req, res) => {
   try {
