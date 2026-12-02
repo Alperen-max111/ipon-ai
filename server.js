@@ -2881,6 +2881,44 @@ app.delete("/api/host/class-homework/:id", requireAdmin, async (req, res) => {
   }
 });
 // ==========================================
+// IPON VISUAL STUDIO - AI 3D MODEL ÜRETİMİ
+// ==========================================
+
+app.post("/api/visual/3d", requireUser, async (req, res) => {
+  try {
+    const prompt = String(req.body?.prompt || "").trim();
+
+    if (prompt.length < 3 || prompt.length > 1000) {
+      return res.status(400).json({
+        error: "Açıklama 3-1000 karakter arasında olmalı."
+      });
+    }
+
+    const model = await forge(prompt, {
+      tier: "draft"
+    });
+
+    if (!model?.glbUrl) {
+      throw new Error("Model bağlantısı alınamadı.");
+    }
+
+    res.json({
+      success: true,
+      modelUrl: model.glbUrl,
+      viewerUrl: model.viewerUrl || null,
+      backend: model.backend || "unknown",
+      format: "glb"
+    });
+
+  } catch (err) {
+    console.error("IPON 3D üretim hatası:", err);
+
+    res.status(502).json({
+      error: "3D model şu anda üretilemedi. Biraz sonra tekrar dene."
+    });
+  }
+});
+// ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
 
