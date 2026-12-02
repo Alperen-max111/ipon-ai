@@ -807,6 +807,10 @@ body[data-theme] .auth-logo{
  <div class="logo">IPON AI</div>
  <button class="newchat" id="newChat">＋ Yeni Sohbet</button>
  <div class="history-title">SOHBET GEÇMİŞİ</div>
+  <button id="homeworkButton"
+ style="width:100%;margin-bottom:12px;background:#8b5cf6">
+ 📚 Sınıf Ödevleri
+</button>
  <div id="chatList"></div>
 <div class="sidebar-user">
   <div id="usernameLabel"></div>
@@ -915,7 +919,23 @@ body[data-theme] .auth-logo{
   <button id="logoutButton" style="background:#9d3e50">🚪 HOST ÇIKIŞI</button>
  </div>
 </section>
+<section class="panel" id="classHomeworkPanel" style="display:none">
+  <h2>📚 SINIF ÖDEV PANOSU</h2>
+  <p>Sınıftaki herkesin paylaştığı ödevler burada!</p>
 
+  <input id="homeworkSubject" placeholder="Ders (Matematik, Fen...)">
+  <input id="homeworkTitle" placeholder="Ödev başlığı">
+  <textarea id="homeworkDescription" placeholder="Ödev açıklaması"></textarea>
+
+  <label for="homeworkDueDate">Son teslim tarihi:</label>
+  <input id="homeworkDueDate" type="date">
+
+  <button id="addHomework">➕ Ödev Paylaş</button>
+  <button id="refreshHomeworks">🔄 Yenile</button>
+  <button id="backFromHomeworks" style="background:#46516a">💬 Sohbete Dön</button>
+
+  <div id="homeworkList"></div>
+</section>
 <section id="chatView" style="width:100%;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center">
 <div class="modes">
  <button class="mode good" id="goodMode">😇 İYİ MOD</button>
@@ -3003,7 +3023,106 @@ speakIPON = async function(text) {
   }
 };
 showSettingsPage("appearance");
+// ==========================================
+// SINIF ÖDEV PANOSU
+// ==========================================
 
+async function loadClassHomeworks(){
+  const list = $("homeworkList");
+  list.textContent = "Ödevler yükleniyor...";
+
+  try {
+    const data = await request("/api/class-homework");
+    list.innerHTML = "";
+
+    if(!data.homeworks || data.homeworks.length === 0){
+      list.textContent = "Henüz ödev paylaşılmamış.";
+      return;
+    }
+
+    data.homeworks.forEach(homework => {
+      const card = document.createElement("div");
+      card.style.cssText = "background:#202943;padding:14px;margin:12px 0;border-radius:12px";
+
+      const title = document.createElement("h3");
+      title.textContent = homework.title;
+
+      const subject = document.createElement("p");
+      subject.textContent = "📚 Ders: " + homework.subject;
+
+      const description = document.createElement("p");
+      description.textContent = homework.description || "Açıklama yok.";
+
+      const author = document.createElement("small");
+      author.textContent = "👤 Paylaşan: " + homework.author;
+
+      const due = document.createElement("p");
+      due.textContent = homework.due_date
+        ? "📅 Son tarih: " + String(homework.due_date).slice(0,10)
+        : "📅 Son tarih belirtilmedi.";
+
+      card.append(title, subject, description, author, due);
+      list.appendChild(card);
+    });
+
+  } catch(error) {
+    list.textContent = "Hata: " + error.message;
+  }
+}
+
+function openClassHomeworks(){
+  $("mainHeader").classList.add("hidden");
+  $("chatView").classList.add("hidden");
+  $("adminLogin").style.display = "none";
+  $("adminPanel").style.display = "none";
+  $("classHomeworkPanel").style.display = "block";
+  loadClassHomeworks();
+}
+
+$("homeworkButton").onclick = openClassHomeworks;
+
+$("backFromHomeworks").onclick = () => {
+  $("classHomeworkPanel").style.display = "none";
+  $("mainHeader").classList.remove("hidden");
+  $("chatView").classList.remove("hidden");
+};
+
+$("refreshHomeworks").onclick = loadClassHomeworks;
+
+$("addHomework").onclick = async () => {
+  const subject = $("homeworkSubject").value.trim();
+  const title = $("homeworkTitle").value.trim();
+  const description = $("homeworkDescription").value.trim();
+  const dueDate = $("homeworkDueDate").value || null;
+
+  if(!subject || !title){
+    alert("Ders ve ödev başlığı gerekli!");
+    return;
+  }
+
+  try {
+    await request("/api/class-homework", {
+      method: "POST",
+      body: JSON.stringify({
+        subject,
+        title,
+        description,
+        dueDate
+      })
+    });
+
+    $("homeworkSubject").value = "";
+    $("homeworkTitle").value = "";
+    $("homeworkDescription").value = "";
+    $("homeworkDueDate").value = "";
+
+    alert("Ödev sınıf panosunda paylaşıldı!");
+    loadClassHomeworks();
+
+  } catch(error) {
+    alert("Ödev paylaşılamadı: " + error.message);
+  }
+};
 // BAŞLAT
 checkSession();
 </script>
