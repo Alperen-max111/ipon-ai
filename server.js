@@ -9,7 +9,7 @@ import {
   scrypt as scryptCallback
 } from "node:crypto";
 import { promisify } from "node:util";
-import { forge } from "@three-ws/forge";
+import { createForge } from "@three-ws/forge";
 const threeWs = createForge({
   apiKey: process.env.THREE_WS_API_KEY
 });
