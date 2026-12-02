@@ -9,7 +9,7 @@ import {
   scrypt as scryptCallback
 } from "node:crypto";
 import { promisify } from "node:util";
-
+import { forge } from "@three-ws/forge";
 const app = express();
 app.use(express.static(process.cwd()));
 const { Pool } = pg;
