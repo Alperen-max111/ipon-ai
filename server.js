@@ -1260,6 +1260,69 @@ async function recordEvent(userId, eventType, payload = {}) {
   );
 }
 
+const OMNIA_MODULE_INFO = {
+  SWARM: {
+    name: "Sürü Zekâsı",
+    description: "Yapay zekâ ajanları oluşturma ve yönetme.",
+    status: "active"
+  },
+  WORLD: { name: "Dünya Sistemi", status: "development" },
+  FACTORY: { name: "Üretim Merkezi", status: "development" },
+  EVOLUTION: { name: "Evrim Sistemi", status: "development" },
+  COMMAND: {
+    name: "Komuta Merkezi",
+    description: "Görev oluşturma, onaylama ve sonuç kaydetme.",
+    status: "partial"
+  },
+  MARKET: { name: "Pazar Sistemi", status: "development" },
+  MEMORY: {
+    name: "Hafıza Sistemi",
+    description: "Kullanıcı hafızası kaydetme ve yönetme.",
+    status: "active"
+  },
+  LAB: { name: "Araştırma Laboratuvarı", status: "development" },
+  CIVILIZATION: { name: "Medeniyet Sistemi", status: "development" },
+  DREAM: { name: "Hayal Sistemi", status: "development" },
+  MULTIVERSE: { name: "Çoklu Evren", status: "development" },
+  TIME_MACHINE: { name: "Zaman Makinesi", status: "development" },
+  NEXUS: {
+    name: "Bağlantı Merkezi",
+    description: "Projeler oluşturma ve yönetme.",
+    status: "active"
+  },
+  GENESIS: { name: "Yaratılış Sistemi", status: "development" },
+  MATRIX: { name: "Matris Sistemi", status: "development" },
+  ORACLE: { name: "Bilgi Kâhini", status: "development" },
+  HOLOGRAM: { name: "Hologram Sistemi", status: "development" },
+  EARTH: { name: "Dünya Simülasyonu", status: "development" },
+  ARCHITECT: { name: "Mimari Tasarım Sistemi", status: "development" },
+  ARENA: { name: "Arena Sistemi", status: "development" },
+  CHRONICLE: {
+    name: "Olay Günlüğü",
+    description: "IPON etkinlik geçmişini görüntüleme.",
+    status: "active"
+  },
+  BRIDGE: { name: "Köprü Sistemi", status: "development" },
+  OMNI: { name: "Omni Sistemi", status: "development" },
+  UNIVERSE: { name: "Evren Sistemi", status: "development" },
+  INTELLIGENCE: { name: "Üstün Zekâ Sistemi", status: "development" },
+  CREATION_ENGINE: { name: "Yaratım Motoru", status: "development" },
+  NETWORK: { name: "Ağ Sistemi", status: "development" },
+  AUTONOMY: { name: "Otonom Sistem", status: "development" },
+  SCIENCE: { name: "Bilim Merkezi", status: "development" },
+  CORE: { name: "Ana Çekirdek", status: "development" },
+  OS: { name: "İşletim Sistemi", status: "development" },
+  CLOUD: { name: "Bulut Sistemi", status: "development" },
+  ROBOTICS: { name: "Robotik Sistem", status: "development" },
+  SIMULATION: { name: "Simülasyon Merkezi", status: "development" },
+  LANGUAGE: { name: "Dil Sistemi", status: "development" },
+  KNOWLEDGE: { name: "Bilgi Merkezi", status: "development" },
+  STUDIO_3D: { name: "3D Tasarım Stüdyosu", status: "development" },
+  SECURITY: { name: "Güvenlik Sistemi", status: "development" },
+  ECONOMY: { name: "Ekonomi Sistemi", status: "development" },
+  INSTITUTE: { name: "Enstitü", status: "development" }
+};
+
 // OMNIA DURUMU
 app.get("/api/omnia/status", requireUser, async (req, res) => {
   try {
