@@ -1471,7 +1471,10 @@ function setMode(value){
 }
 
 $("goodMode").onclick=()=>setMode("good");
-$("badMode").onclick=()=>setMode("bad");
+$("badMode").onclick=async()=>{
+  await loadBadModePermission();
+  setMode("bad");
+};
 setMode("good");
   $("codeModeButton").onclick=()=>setMode("code");
 
