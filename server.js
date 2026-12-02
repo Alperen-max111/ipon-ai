@@ -10,6 +10,9 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import { forge } from "@three-ws/forge";
+const threeWs = createForge({
+  apiKey: process.env.THREE_WS_API_KEY
+});
 const app = express();
 app.use(express.static(process.cwd()));
 const { Pool } = pg;
@@ -2894,8 +2897,8 @@ app.post("/api/visual/3d", requireUser, async (req, res) => {
       });
     }
 
-    const model = await forge(prompt, {
-      tier: "draft"
+const model = await threeWs.forge(prompt, {
+  tier: "draft"
     });
 
     if (!model?.glbUrl) {
