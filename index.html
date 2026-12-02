@@ -1218,6 +1218,141 @@ let hostSessionPoll=null;
 let hostSessionMessageIds=new Set();
 
 const $=id=>document.getElementById(id);
+  // ==================================
+// 🎨 IPON VISUAL STUDIO
+// ==================================
+
+function openVisualStudio(){
+ const panels=[
+  "adminLogin",
+  "adminPanel",
+  "infinityPanel",
+  "infinityDetailPanel",
+  "classHomeworkPanel"
+ ];
+
+ panels.forEach(id=>{
+  const el=$(id);
+  if(el)el.style.display="none";
+ });
+
+ if($("mainHeader"))$("mainHeader").classList.add("hidden");
+ if($("chatView"))$("chatView").classList.add("hidden");
+
+ $("visualStudioPanel").style.display="block";
+}
+
+function closeVisualStudio(){
+ $("visualStudioPanel").style.display="none";
+
+ if($("mainHeader"))$("mainHeader").classList.remove("hidden");
+ if($("chatView"))$("chatView").classList.remove("hidden");
+}
+
+$("visualStudioButton").onclick=openVisualStudio;
+$("visualStudioBack").onclick=closeVisualStudio;
+
+
+// ==================================
+// 🖼️ 2D GÖRSEL OLUŞTURMA
+// ==================================
+
+$("visual2dGenerate").onclick=async()=>{
+ const prompt=$("visual2dPrompt").value.trim();
+
+ if(prompt.length<3){
+  $("visual2dStatus").textContent="En az 3 karakterlik açıklama yaz.";
+  return;
+ }
+
+ const btn=$("visual2dGenerate");
+ const status=$("visual2dStatus");
+ const result=$("visual2dResult");
+ const download=$("visual2dDownload");
+
+ btn.disabled=true;
+ status.textContent="✨ IPON AI görselini hazırlıyor...";
+ result.textContent="Görsel oluşturuluyor...";
+ download.classList.add("hidden");
+
+ try{
+  const data=await request("/api/visual/2d",{
+   method:"POST",
+   body:JSON.stringify({prompt})
+  });
+
+  if(!data.image)throw new Error("Görsel verisi alınamadı.");
+
+  const img=document.createElement("img");
+  img.alt="IPON AI tarafından oluşturulan görsel";
+  img.src=data.image;
+
+  result.replaceChildren(img);
+
+  download.href=data.image;
+  download.classList.remove("hidden");
+
+  status.textContent="✅ Görsel başarıyla oluşturuldu!";
+ }catch(err){
+  status.textContent="Hata: "+err.message;
+  result.textContent="Görsel oluşturulamadı.";
+ }finally{
+  btn.disabled=false;
+ }
+};
+
+
+// ==================================
+// 🧊 3D MODEL OLUŞTURMA
+// ==================================
+
+$("visual3dGenerate").onclick=async()=>{
+ const prompt=$("visual3dPrompt").value.trim();
+
+ if(prompt.length<3){
+  $("visual3dStatus").textContent="En az 3 karakterlik açıklama yaz.";
+  return;
+ }
+
+ const btn=$("visual3dGenerate");
+ const status=$("visual3dStatus");
+ const result=$("visual3dResult");
+ const download=$("visual3dDownload");
+
+ btn.disabled=true;
+ status.textContent="🚀 IPON AI 3D modelini hazırlıyor...";
+ result.textContent="3D model oluşturuluyor...";
+ download.classList.add("hidden");
+
+ try{
+  const data=await request("/api/visual/3d",{
+   method:"POST",
+   body:JSON.stringify({prompt})
+  });
+
+  if(!data.modelUrl)throw new Error("3D model bağlantısı alınamadı.");
+
+  const viewer=document.createElement("model-viewer");
+
+  viewer.setAttribute("src",data.modelUrl);
+  viewer.setAttribute("camera-controls","");
+  viewer.setAttribute("auto-rotate","");
+  viewer.setAttribute("shadow-intensity","1");
+  viewer.setAttribute("alt","IPON AI tarafından oluşturulan 3D model");
+
+  result.replaceChildren(viewer);
+
+  download.href=data.modelUrl;
+  download.classList.remove("hidden");
+
+  status.textContent="✅ 3D model hazır! Fareyle döndürebilirsin.";
+ }catch(err){
+  status.textContent="Hata: "+err.message;
+  result.textContent="3D model oluşturulamadı.";
+ }finally{
+  btn.disabled=false;
+ }
+};
 
 // SESLİ YANIT
 function speakIPON(text){
