@@ -2407,6 +2407,55 @@ app.post("/api/admin/human-chats/:id/close", requireAdmin, async (req, res) => {
     res.status(500).json({ error: "Sohbet kapatılamadı." });
   }
 });
+// HOST sohbet durumunu kontrol et
+app.get("/api/human-chat/status", requireUser, async (req, res) => {
+  try {
+    const chatId = String(req.query.chatId || "");
+
+    if (!chatId) {
+      return res.status(400).json({ error: "chatId gerekli." });
+    }
+
+    const sessionResult = await pool.query(
+      `SELECT id, status
+       FROM human_chat_sessions
+       WHERE user_id=$1 AND chat_id=$2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [req.user.id, chatId]
+    );
+
+    if (!sessionResult.rows.length) {
+      return res.json({
+        status: null,
+        sessionId: null,
+        messages: []
+      });
+    }
+
+    const session = sessionResult.rows[0];
+
+    const messagesResult = await pool.query(
+      `SELECT id, sender, content, created_at
+       FROM human_chat_messages
+       WHERE session_id=$1
+       ORDER BY created_at ASC`,
+      [session.id]
+    );
+
+    res.json({
+      status: session.status,
+      sessionId: String(session.id),
+      messages: messagesResult.rows
+    });
+
+  } catch (err) {
+    console.error("HOST sohbet durumu hatası:", err);
+    res.status(500).json({
+      error: "HOST sohbet durumu alınamadı."
+    });
+  }
+});
 // ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
