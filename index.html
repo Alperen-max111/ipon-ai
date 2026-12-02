@@ -1529,7 +1529,7 @@ function showApp(){
  $("authScreen").classList.add("hidden");
  $("app").classList.remove("hidden");
  document.querySelector(".seo-content").classList.add("hidden");
- $("bookAd").classList.add("hidden");
+ $("bookAd").classList.remove("hidden");
  $("usernameLabel").textContent=userInfo?.username||"Kullanıcı";
   updateXPDisplay(userInfo?.xp || 0);
 }
