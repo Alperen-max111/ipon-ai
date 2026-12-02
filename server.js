@@ -2919,6 +2919,65 @@ app.post("/api/visual/3d", requireUser, async (req, res) => {
   }
 });
 // ==========================================
+// IPON VISUAL STUDIO - AI 2D GÖRSEL ÜRETİMİ
+// ==========================================
+
+app.post("/api/visual/2d", requireUser, async (req, res) => {
+  try {
+    const prompt = String(req.body?.prompt || "").trim();
+
+    if (prompt.length < 3 || prompt.length > 2048) {
+      return res.status(400).json({
+        error: "Açıklama 3-2048 karakter arasında olmalı."
+      });
+    }
+
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+
+    if (!accountId || !apiToken) {
+      return res.status(503).json({
+        error: "Cloudflare bağlantısı henüz ayarlanmamış."
+      });
+    }
+
+    const response = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          prompt,
+          steps: 4
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success || !data.result?.image) {
+      console.error("Cloudflare görsel hatası:", data);
+      return res.status(502).json({
+        error: "Görsel üretilemedi. Cloudflare yanıtını kontrol et."
+      });
+    }
+
+    res.json({
+      success: true,
+      image: `data:image/jpeg;base64,${data.result.image}`
+    });
+
+  } catch (err) {
+    console.error("IPON 2D üretim hatası:", err);
+    res.status(500).json({
+      error: "Görsel üretimi sırasında hata oluştu."
+    });
+  }
+});
+// ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
 
