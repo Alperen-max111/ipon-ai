@@ -3155,76 +3155,138 @@ $("addHomework").onclick = async () => {
 };
   // 🌌 IPON INFINITY CONTROL CENTER
 
+
 async function loadInfinityModules() {
   const status = document.getElementById("infinityStatus");
   const container = document.getElementById("infinityModules");
 
   status.textContent = "Sistemler yükleniyor...";
   container.replaceChildren();
-  const categoryFilter = document.createElement("select");
-categoryFilter.id = "infinityCategoryFilter";
-categoryFilter.style.cssText =
-  "width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#171329;color:white;border:1px solid #6545a5";
 
-categoryFilter.innerHTML = `
-  <option value="all">🌌 Tüm kategoriler</option>
-  <option value="intelligence">🧠 Zekâ</option>
-  <option value="creation">🎨 Üretim</option>
-  <option value="network">🌐 Ağ</option>
-  <option value="world">🌍 Dünya ve simülasyon</option>
-  <option value="system">⚙️ Sistem</option>
-`;
+  // ARAMA KUTUSU
+  let search = document.getElementById("infinityModuleSearch");
 
-container.before(categoryFilter);
-const search = document.createElement("input");
-search.type = "search";
-search.placeholder = "🔍 Modül ara...";
-search.style.cssText =
-  "width:100%;padding:14px;margin:12px 0;border-radius:12px;background:#171329;color:white;border:1px solid #6545a5";
+  if (!search) {
+    search = document.createElement("input");
+    search.id = "infinityModuleSearch";
+    search.type = "search";
+    search.placeholder = "🔍 Modül ara...";
+    search.style.cssText =
+      "width:100%;padding:14px;margin:12px 0;border-radius:12px;background:#171329;color:white;border:1px solid #6545a5";
+    container.before(search);
+  }
 
-let existingSearch = document.getElementById("infinityModuleSearch");
+  // KATEGORİ SEÇİMİ
+  let category = document.getElementById("infinityCategoryFilter");
 
-if (!existingSearch) {
-  search.id = "infinityModuleSearch";
-  container.before(search);
-} else {
-  search.remove();
-  existingSearch.value = "";
-}
+  if (!category) {
+    category = document.createElement("select");
+    category.id = "infinityCategoryFilter";
+    category.style.cssText =
+      "width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#171329;color:white;border:1px solid #6545a5";
 
-search.addEventListener("input", () => {
-  const query = search.value.toLocaleLowerCase("tr");
+    category.innerHTML = `
+      <option value="all">🌌 Tüm kategoriler</option>
+      <option value="intelligence">🧠 Zekâ</option>
+      <option value="creation">🎨 Üretim</option>
+      <option value="network">🌐 Ağ</option>
+      <option value="world">🌍 Dünya ve simülasyon</option>
+      <option value="system">⚙️ Sistem</option>
+    `;
 
-  [...container.children].forEach(card => {
-    card.style.display =
-      card.textContent.toLocaleLowerCase("tr").includes(query)
-        ? ""
-        : "none";
-  });
-});
+    search.before(category);
+  }
+
+  // KATEGORİLER
+  const categoryMap = {
+    intelligence: [
+      "INTELLIGENCE", "ORACLE", "MEMORY",
+      "LANGUAGE", "KNOWLEDGE", "EVOLUTION"
+    ],
+    creation: [
+      "FACTORY", "GENESIS", "CREATION_ENGINE",
+      "STUDIO_3D", "DREAM", "ARCHITECT"
+    ],
+    network: [
+      "SWARM", "NETWORK", "BRIDGE",
+      "NEXUS", "CLOUD", "MARKET"
+    ],
+    world: [
+      "WORLD", "EARTH", "CIVILIZATION",
+      "MULTIVERSE", "TIME_MACHINE", "SIMULATION",
+      "ARENA", "UNIVERSE"
+    ],
+    system: [
+      "CORE", "OS", "SECURITY", "COMMAND",
+      "OMNI", "OMNIA", "LAB", "SCIENCE",
+      "ECONOMY", "INSTITUTE", "CHRONICLE",
+      "HOLOGRAM", "ROBOTICS"
+    ]
+  };
+
+  // FİLTRELEME
+  function applyFilters() {
+    const query = search.value.toLocaleLowerCase("tr");
+    const selected = category.value;
+
+    [...container.children].forEach(card => {
+      const matchesSearch =
+        card.textContent.toLocaleLowerCase("tr").includes(query);
+
+      const matchesCategory =
+        selected === "all" ||
+        card.dataset.category === selected;
+
+      card.style.display =
+        matchesSearch && matchesCategory ? "" : "none";
+    });
+  }
+
+  search.oninput = applyFilters;
+  category.onchange = applyFilters;
+
   try {
     const data = await request("/api/omnia/status");
     const modules = data.modules || [];
 
     const enabledCount = modules.filter(m => m.enabled).length;
+
     status.textContent =
       `${modules.length} modül bulundu • ${enabledCount} modül aktif`;
 
     modules.forEach(module => {
       const card = document.createElement("div");
+      const key = module.key.toUpperCase();
+
+      let moduleCategory = "system";
+
+      for (const [cat, keys] of Object.entries(categoryMap)) {
+        if (keys.includes(key)) {
+          moduleCategory = cat;
+          break;
+        }
+      }
+
+      card.dataset.category = moduleCategory;
       card.style.cssText =
         "padding:18px;border:1px solid #6545a5;border-radius:14px;background:#171329";
 
       const name = document.createElement("h3");
-      name.textContent = "🌌 " + module.key.replaceAll("_", " ");
+      name.textContent =
+        "🌌 " + (module.name || module.key.replaceAll("_", " "));
 
       const state = document.createElement("p");
       state.textContent = module.enabled ? "🟢 AKTİF" : "🔴 KAPALI";
 
-      const toggle = document.createElement("button");
-      toggle.textContent = module.enabled ? "Devre dışı bırak" : "Etkinleştir";
+      const detailButton = document.createElement("button");
+      detailButton.textContent = "🔍 Detayları Gör";
+      detailButton.onclick = () => openInfinityModuleDetail(module);
 
-      toggle.addEventListener("click", async () => {
+      const toggle = document.createElement("button");
+      toggle.textContent =
+        module.enabled ? "Devre dışı bırak" : "Etkinleştir";
+
+      toggle.onclick = async () => {
         toggle.disabled = true;
 
         try {
@@ -3244,20 +3306,20 @@ search.addEventListener("input", () => {
           status.textContent = "Hata: " + error.message;
           toggle.disabled = false;
         }
-      });
-const detailButton = document.createElement("button");
-detailButton.textContent = "🔍 Detayları Gör";
+      };
 
-detailButton.addEventListener("click", () => {
-  openInfinityModuleDetail(module);
-});
       card.append(name, state, detailButton, toggle);
       container.appendChild(card);
     });
+
+    applyFilters();
+
   } catch (error) {
-    status.textContent = "Modüller yüklenemedi: " + error.message;
+    status.textContent =
+      "Modüller yüklenemedi: " + error.message;
   }
 }
+
 function openInfinityModuleDetail(module) {
   document.getElementById("infinityPanel").style.display = "none";
   document.getElementById("infinityDetailPanel").style.display = "block";
