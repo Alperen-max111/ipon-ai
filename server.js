@@ -602,7 +602,23 @@ await pool.query(`
   if (!USER_ID_SQL_TYPE) {
     throw new Error(`users.id desteklenmeyen veri tipi: ${idType || "bilinmiyor"}`);
   }
+// ORTAK SINIF ÖDEV PANOSU
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS ipon_class_homework (
+    id BIGSERIAL PRIMARY KEY,
+    user_id ${USER_ID_SQL_TYPE} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject VARCHAR(80) NOT NULL,
+    title VARCHAR(180) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    due_date DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )
+`);
 
+await pool.query(`
+  CREATE INDEX IF NOT EXISTS idx_ipon_class_homework_created
+  ON ipon_class_homework(created_at DESC)
+`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ipon_chat_logs (
       id BIGSERIAL PRIMARY KEY,
@@ -2454,6 +2470,137 @@ app.get("/api/human-chat/status", requireUser, async (req, res) => {
     res.status(500).json({
       error: "HOST sohbet durumu alınamadı."
     });
+  }
+});
+// ==========================================
+// IPON SINIF ÖDEV PANOSU
+// ==========================================
+
+// Herkes ödevleri görebilir.
+app.get("/api/class-homework", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT h.id, h.subject, h.title, h.description,
+             h.due_date, h.created_at, h.user_id,
+             u.username AS author
+      FROM ipon_class_homework h
+      JOIN users u ON u.id = h.user_id
+      ORDER BY h.due_date ASC NULLS LAST, h.created_at DESC
+      LIMIT 300
+    `);
+
+    res.json({ homeworks: result.rows });
+  } catch (err) {
+    console.error("Ödev listesi:", err);
+    res.status(500).json({ error: "Ödevler yüklenemedi." });
+  }
+});
+
+// Herkes ödev ekleyebilir.
+app.post("/api/class-homework", requireUser, async (req, res) => {
+  try {
+    const {
+      subject,
+      title,
+      description = "",
+      dueDate = null
+    } = req.body || {};
+
+    if (
+      !validText(subject, 80) ||
+      !validText(title, 180) ||
+      typeof description !== "string" ||
+      description.length > 3000
+    ) {
+      return res.status(400).json({
+        error: "Ödev bilgileri geçersiz."
+      });
+    }
+
+    if (
+      dueDate !== null &&
+      dueDate !== "" &&
+      (typeof dueDate !== "string" ||
+       !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))
+    ) {
+      return res.status(400).json({
+        error: "Teslim tarihi geçersiz."
+      });
+    }
+
+    const result = await pool.query(`
+      INSERT INTO ipon_class_homework
+      (user_id, subject, title, description, due_date)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    `, [
+      req.user.id,
+      subject.trim(),
+      title.trim(),
+      description.trim(),
+      dueDate || null
+    ]);
+
+    res.status(201).json({
+      homework: {
+        ...result.rows[0],
+        author: req.user.username || "Öğrenci"
+      }
+    });
+  } catch (err) {
+    console.error("Ödev ekleme:", err);
+    res.status(500).json({
+      error: "Ödev yayınlanamadı."
+    });
+  }
+});
+
+// Herkes yalnızca kendi eklediği ödevi silebilir.
+app.delete("/api/class-homework/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({ error: "Geçersiz ödev." });
+    }
+
+    const result = await pool.query(
+      `DELETE FROM ipon_class_homework
+       WHERE id=$1 AND user_id=$2 RETURNING id`,
+      [id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: "Ödev bulunamadı veya silme yetkin yok."
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Ödev silme:", err);
+    res.status(500).json({ error: "Ödev silinemedi." });
+  }
+});
+
+// HOST bütün ödevleri silebilir.
+app.delete("/api/host/class-homework/:id", requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({ error: "Geçersiz ödev." });
+    }
+
+    await pool.query(
+      "DELETE FROM ipon_class_homework WHERE id=$1",
+      [id]
+    );
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error("HOST ödev silme:", err);
+    res.status(500).json({ error: "Ödev silinemedi." });
   }
 });
 // ==========================================
