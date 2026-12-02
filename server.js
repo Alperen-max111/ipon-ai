@@ -2256,7 +2256,157 @@ app.get("/api/omnia", requireUser, async (req, res) => {
     });
   }
 });
+// ==========================================
+// FRONTEND API ROUTES
+// ==========================================
 
+// Kullanıcı bilgisi
+app.get("/api/auth/me", requireUser, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT id, username, xp, active_seconds, bad_mode_allowed FROM users WHERE id=$1",
+      [req.user.id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+    res.json({ user: r.rows[0] });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Kullanıcı bilgisi alınamadı." });
+  }
+});
+
+// Gizlilik ayarları
+app.get("/api/privacy", requireUser, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT share_consent FROM users WHERE id=$1",
+      [req.user.id]
+    );
+    res.json({ allowed: !!r.rows[0]?.share_consent });
+  } catch (e) {
+    res.status(500).json({ error: "Gizlilik ayarı alınamadı." });
+  }
+});
+
+app.post("/api/privacy", requireUser, async (req, res) => {
+  try {
+    const allowed = req.body?.allowed === true;
+    await pool.query(
+      "UPDATE users SET share_consent=$1 WHERE id=$2",
+      [allowed, req.user.id]
+    );
+    res.json({ success: true, allowed });
+  } catch (e) {
+    res.status(500).json({ error: "Gizlilik ayarı kaydedilemedi." });
+  }
+});
+
+// Kötü mod
+app.get("/api/bad-mode", requireUser, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT bad_mode_allowed, xp FROM users WHERE id=$1",
+      [req.user.id]
+    );
+    res.json({
+      allowed: !!r.rows[0]?.bad_mode_allowed || Number(r.rows[0]?.xp || 0) >= 10000
+    });
+  } catch (e) {
+    res.status(500).json({ error: "Kötü mod bilgisi alınamadı." });
+  }
+});
+
+// HOST giriş uyumluluğu
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const password = String(req.body?.password || "");
+    if (!ADMIN_PASSWORD || !safeEqual(password, ADMIN_PASSWORD)) {
+      return res.status(401).json({ error: "HOST şifresi hatalı." });
+    }
+    const token = makeToken({ role: "admin", username: "HOST" });
+    res.json({ success: true, token, role: "admin" });
+  } catch (e) {
+    res.status(500).json({ error: "HOST girişi yapılamadı." });
+  }
+});
+
+// HOST kullanıcıları
+app.get("/api/admin/users", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT id, username, xp, bad_mode_allowed, share_consent, created_at FROM users ORDER BY created_at DESC"
+    );
+    res.json({ users: r.rows });
+  } catch (e) {
+    res.status(500).json({ error: "Kullanıcılar alınamadı." });
+  }
+});
+
+// HOST kötü mod kullanıcıları
+app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "SELECT id, username, bad_mode_allowed, xp FROM users ORDER BY username"
+    );
+    res.json({ users: r.rows });
+  } catch (e) {
+    res.status(500).json({ error: "Kullanıcılar alınamadı." });
+  }
+});
+
+app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "UPDATE users SET bad_mode_allowed=$1 WHERE id=$2 RETURNING id, username, bad_mode_allowed",
+      [req.body?.allowed === true, req.params.id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+    res.json({ success: true, user: r.rows[0] });
+  } catch (e) {
+    res.status(500).json({ error: "İzin güncellenemedi." });
+  }
+});
+
+// HOST destek talepleri
+app.get("/api/admin/human-chats", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(`
+      SELECT s.id, s.user_id, s.chat_id, s.status, s.created_at, u.username
+      FROM human_chat_sessions s
+      JOIN users u ON u.id=s.user_id
+      WHERE s.status IN ('pending','accepted')
+      ORDER BY s.created_at DESC
+    `);
+    res.json({ sessions: r.rows });
+  } catch (e) {
+    res.status(500).json({ error: "Destek talepleri alınamadı." });
+  }
+});
+
+app.post("/api/admin/human-chats/:id/accept", requireAdmin, async (req, res) => {
+  try {
+    const r = await pool.query(
+      "UPDATE human_chat_sessions SET status='accepted', updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING id",
+      [req.params.id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "Talep bulunamadı." });
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: "Talep kabul edilemedi." });
+  }
+});
+
+app.post("/api/admin/human-chats/:id/close", requireAdmin, async (req, res) => {
+  try {
+    await pool.query(
+      "UPDATE human_chat_sessions SET status='closed', updated_at=NOW() WHERE id=$1",
+      [req.params.id]
+    );
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: "Sohbet kapatılamadı." });
+  }
+});
 // ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
