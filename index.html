@@ -3161,7 +3161,47 @@ async function loadInfinityModules() {
 
   status.textContent = "Sistemler yükleniyor...";
   container.replaceChildren();
+  const categoryFilter = document.createElement("select");
+categoryFilter.id = "infinityCategoryFilter";
+categoryFilter.style.cssText =
+  "width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#171329;color:white;border:1px solid #6545a5";
 
+categoryFilter.innerHTML = `
+  <option value="all">🌌 Tüm kategoriler</option>
+  <option value="intelligence">🧠 Zekâ</option>
+  <option value="creation">🎨 Üretim</option>
+  <option value="network">🌐 Ağ</option>
+  <option value="world">🌍 Dünya ve simülasyon</option>
+  <option value="system">⚙️ Sistem</option>
+`;
+
+container.before(categoryFilter);
+const search = document.createElement("input");
+search.type = "search";
+search.placeholder = "🔍 Modül ara...";
+search.style.cssText =
+  "width:100%;padding:14px;margin:12px 0;border-radius:12px;background:#171329;color:white;border:1px solid #6545a5";
+
+let existingSearch = document.getElementById("infinityModuleSearch");
+
+if (!existingSearch) {
+  search.id = "infinityModuleSearch";
+  container.before(search);
+} else {
+  search.remove();
+  existingSearch.value = "";
+}
+
+search.addEventListener("input", () => {
+  const query = search.value.toLocaleLowerCase("tr");
+
+  [...container.children].forEach(card => {
+    card.style.display =
+      card.textContent.toLocaleLowerCase("tr").includes(query)
+        ? ""
+        : "none";
+  });
+});
   try {
     const data = await request("/api/omnia/status");
     const modules = data.modules || [];
@@ -3240,8 +3280,162 @@ function openInfinityModuleDetail(module) {
 
   const status = document.createElement("p");
   status.textContent = "IPON INFINITY modül bilgileri";
+const liveStatus = document.createElement("p");
+liveStatus.textContent = "🔄 Güncel durum kontrol ediliyor...";
+content.appendChild(liveStatus);
 
+request("/api/omnia/status")
+  .then(data => {
+    const current = (data.modules || []).find(m => m.key === module.key);
+
+    liveStatus.textContent = current
+      ? (current.enabled ? "🟢 API: Modül aktif" : "🔴 API: Modül kapalı")
+      : "⚠️ Modül API listesinde bulunamadı";
+  })
+  .catch(error => {
+    liveStatus.textContent = "⚠️ API bağlantı hatası: " + error.message;
+  });
   content.append(title, key, enabled, description, status);
+  const featuresTitle = document.createElement("h2");
+featuresTitle.textContent = "⚡ Modül Bilgileri";
+
+const features = document.createElement("div");
+features.style.cssText =
+  "padding:18px;margin-top:12px;border:1px solid #6545a5;border-radius:14px;background:#171329";
+
+const featureText = document.createElement("p");
+featureText.textContent =
+  "Bu modül IPON INFINITY altyapısının bir parçasıdır. Kullanım durumu ve açıklaması yukarıda gösterilir.";
+
+features.appendChild(featureText);
+content.append(featuresTitle, features);
+  const refreshButton = document.createElement("button");
+refreshButton.textContent = "🔄 Durumu Yenile";
+
+refreshButton.addEventListener("click", () => {
+  openInfinityModuleDetail(module);
+});
+
+content.appendChild(refreshButton);
+  const settingsTitle = document.createElement("h2");
+settingsTitle.textContent = "⚙️ Modül Ayarları";
+
+const settingsBox = document.createElement("pre");
+settingsBox.style.cssText =
+  "white-space:pre-wrap;padding:16px;border-radius:12px;background:#100d1c;color:#d8c9ff;overflow:auto";
+
+settingsBox.textContent = JSON.stringify(
+  module.settings || {},
+  null,
+  2
+);
+
+content.append(settingsTitle, settingsBox);
+  const networkTitle = document.createElement("h2");
+networkTitle.textContent = "🌐 Modül Ağı";
+
+const networkBox = document.createElement("div");
+networkBox.style.cssText =
+  "padding:16px;margin-top:12px;border:1px solid #6545a5;border-radius:14px;background:#171329";
+
+const networkText = document.createElement("p");
+networkText.textContent = "🔄 Modül ağı yükleniyor...";
+
+request("/api/omnia/status")
+  .then(data => {
+    const modules = data.modules || [];
+    const connected = modules.filter(m =>
+      m.key !== module.key && m.enabled
+    );
+
+    networkBox.replaceChildren();
+
+    if (!connected.length) {
+      networkText.textContent = "Şu anda başka aktif modül bulunmuyor.";
+      networkBox.appendChild(networkText);
+      return;
+    }
+
+    connected.forEach(m => {
+      const item = document.createElement("p");
+      item.textContent =
+        "🟢 " + (m.name || m.key.replaceAll("_", " "));
+      item.textContent =
+        item.style.cursor = "pointer";
+item.style.padding = "10px";
+item.style.borderRadius = "8px";
+item.style.background = "#211a38";
+
+item.addEventListener("click", () => {
+  openInfinityModuleDetail(m);
+});
+    });
+  })
+  .catch(() => {
+    networkText.textContent = "⚠️ Modül ağı yüklenemedi.";
+    networkBox.appendChild(networkText);
+  });
+networkBox.appendChild(networkText);
+content.append(networkTitle, networkBox);
+  const statsTitle = document.createElement("h2");
+statsTitle.textContent = "📊 IPON INFINITY İstatistikleri";
+
+const statsBox = document.createElement("div");
+statsBox.style.cssText =
+  "padding:16px;margin-top:12px;border:1px solid #6545a5;border-radius:14px;background:#171329";
+
+const statsText = document.createElement("p");
+statsText.textContent = "🔄 İstatistikler yükleniyor...";
+
+statsBox.appendChild(statsText);
+content.append(statsTitle, statsBox);
+const healthTitle = document.createElement("h2");
+healthTitle.textContent = "🩺 Modül Sağlık Kontrolü";
+
+const healthBox = document.createElement("div");
+healthBox.style.cssText =
+  "padding:16px;margin-top:12px;border:1px solid #6545a5;border-radius:14px;background:#171329";
+
+const healthText = document.createElement("p");
+healthText.textContent = "🔄 Kontrol bekleniyor...";
+
+const healthButton = document.createElement("button");
+healthButton.textContent = "🩺 Sağlığı Kontrol Et";
+
+healthButton.addEventListener("click", async () => {
+  healthButton.disabled = true;
+  healthText.textContent = "🔄 API kontrol ediliyor...";
+
+  try {
+    const data = await request("/api/omnia/status");
+    const exists = (data.modules || []).some(m => m.key === module.key);
+
+    healthText.textContent = exists
+      ? "🟢 API erişilebilir, modül listede mevcut."
+      : "🟡 API erişilebilir ancak modül listede yok.";
+  } catch (error) {
+    healthText.textContent = "🔴 API bağlantısı başarısız: " + error.message;
+  } finally {
+    healthButton.disabled = false;
+  }
+});
+
+healthBox.append(healthText, healthButton);
+content.append(healthTitle, healthBox);
+request("/api/omnia/status")
+  .then(data => {
+    const modules = data.modules || [];
+    const active = modules.filter(m => m.enabled).length;
+    const inactive = modules.length - active;
+
+    statsText.textContent =
+      `🌌 Toplam modül: ${modules.length}\n` +
+      `🟢 Aktif: ${active}\n` +
+      `🔴 Kapalı: ${inactive}`;
+  })
+  .catch(() => {
+    statsText.textContent = "⚠️ İstatistikler yüklenemedi.";
+  });
 }
 
 document.getElementById("infinityDetailBack").addEventListener("click", () => {
