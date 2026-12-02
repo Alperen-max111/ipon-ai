@@ -1025,6 +1025,75 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
 
   <div id="homeworkList"></div>
 </section>
+  <!-- IPON VISUAL STUDIO -->
+<section class="panel visual-studio-panel" id="visualStudioPanel" style="display:none;width:100%">
+
+ <h1 class="visual-studio-heading">🎨 IPON VISUAL STUDIO</h1>
+ <p>Yapay zekâyla 2D görseller üret ve 3D modellerini interaktif stüdyoda görüntüle.</p>
+
+ <div class="visual-studio-grid">
+
+  <!-- 2D GÖRSEL ÜRETİMİ -->
+  <div class="visual-studio-card">
+   <h3>🖼️ 2D Görsel Üretimi</h3>
+   <p>Nasıl bir görsel istediğini ayrıntılı şekilde anlat.</p>
+
+   <textarea
+    id="visual2dPrompt"
+    maxlength="2048"
+    placeholder="Örn: Gün batımında, mor neon ışıklarla aydınlanan fütüristik bir şehir..."></textarea>
+
+   <button id="visual2dGenerate">✨ Görsel Oluştur</button>
+
+   <div class="visual-studio-status" id="visual2dStatus" aria-live="polite"></div>
+
+   <div class="visual-studio-result" id="visual2dResult">
+    Oluşturulan görsel burada görünecek.
+   </div>
+
+   <a id="visual2dDownload"
+    class="hidden"
+    download="ipon-ai-gorsel.png"
+    style="display:inline-block;margin-top:10px;color:#c4b5fd">
+    ⬇️ Görseli indir
+   </a>
+  </div>
+
+  <!-- 3D MODEL STÜDYOSU -->
+  <div class="visual-studio-card">
+   <h3>🧊 3D Model Stüdyosu</h3>
+   <p>Bir nesneyi veya karakteri tarif et. Oluşan 3D modeli döndürerek inceleyebilirsin.</p>
+
+   <textarea
+    id="visual3dPrompt"
+    maxlength="1200"
+    placeholder="Örn: Bilim kurgu tarzında, mavi zırhlı küçük bir robot..."></textarea>
+
+   <button id="visual3dGenerate">🚀 3D Model Oluştur</button>
+
+   <div class="visual-studio-status" id="visual3dStatus" aria-live="polite"></div>
+
+   <div class="visual-studio-result" id="visual3dResult">
+    3D model burada görüntülenecek.
+   </div>
+
+   <a id="visual3dDownload"
+    class="hidden"
+    download="ipon-ai-model.glb"
+    target="_blank"
+    rel="noopener noreferrer"
+    style="display:inline-block;margin-top:10px;color:#c4b5fd">
+    ⬇️ 3D modeli aç / indir
+   </a>
+  </div>
+
+ </div>
+
+ <button id="visualStudioBack" class="visual-studio-back">
+  ← Sohbete dön
+ </button>
+
+</section>
 <section id="chatView" style="width:100%;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center">
 <div class="modes">
  <button class="mode good" id="goodMode">😇 İYİ MOD</button>
