@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@three-ws/forge": "^0.2.1",
+    "@huggingface/inference": "^4.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
