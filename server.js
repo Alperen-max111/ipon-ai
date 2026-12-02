@@ -2932,48 +2932,38 @@ app.post("/api/visual/2d", requireUser, async (req, res) => {
       });
     }
 
-    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-    const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+    const token = process.env.HF_TOKEN;
 
-    if (!accountId || !apiToken) {
+    if (!token) {
       return res.status(503).json({
-        error: "Cloudflare bağlantısı henüz ayarlanmamış."
+        error: "Hugging Face bağlantısı ayarlanmamış."
       });
     }
 
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          prompt,
-          steps: 4
-        })
+    const { InferenceClient } = await import("@huggingface/inference");
+    const client = new InferenceClient(token);
+
+    const image = await client.textToImage({
+      provider: "auto",
+      model: "black-forest-labs/FLUX.1-schnell",
+      inputs: prompt,
+      parameters: {
+        num_inference_steps: 5
       }
-    );
+    });
 
-    const data = await response.json();
-
-    if (!response.ok || !data.success || !data.result?.image) {
-      console.error("Cloudflare görsel hatası:", data);
-      return res.status(502).json({
-        error: "Görsel üretilemedi. Cloudflare yanıtını kontrol et."
-      });
-    }
+    const buffer = Buffer.from(await image.arrayBuffer());
 
     res.json({
       success: true,
-      image: `data:image/jpeg;base64,${data.result.image}`
+      image: `data:${image.type || "image/png"};base64,${buffer.toString("base64")}`
     });
 
   } catch (err) {
-    console.error("IPON 2D üretim hatası:", err);
-    res.status(500).json({
-      error: "Görsel üretimi sırasında hata oluştu."
+    console.error("IPON Hugging Face 2D hatası:", err);
+
+    res.status(502).json({
+      error: "Görsel üretilemedi. Hugging Face model veya sağlayıcı durumunu kontrol et."
     });
   }
 });
