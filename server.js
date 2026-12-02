@@ -2921,10 +2921,7 @@ const model = await threeWs.forge(prompt, {
     });
   }
 });
-// ==========================================
-// IPON VISUAL STUDIO - AI 2D GÖRSEL ÜRETİMİ
-// ==========================================
-
+// IPON AI - ÜCRETSİZ 2D GÖRSEL ÜRETİMİ
 app.post("/api/visual/2d", requireUser, async (req, res) => {
   try {
     const prompt = String(req.body?.prompt || "").trim();
@@ -2935,38 +2932,48 @@ app.post("/api/visual/2d", requireUser, async (req, res) => {
       });
     }
 
-    const token = process.env.HF_TOKEN;
+    const response = await fetch(
+      "https://stable-diffusion-xl.endpoints.kepler.ai.cloud.ovh.net/api/text2image",
+      {
+        method: "POST",
+        headers: {
+          "accept": "application/octet-stream",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          prompt: prompt
+        })
+      }
+    );
 
-    if (!token) {
-      return res.status(503).json({
-        error: "Hugging Face bağlantısı ayarlanmamış."
-      });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(
+        `OVHcloud ${response.status}: ${detail.slice(0, 400)}`
+      );
     }
 
-    const { InferenceClient } = await import("@huggingface/inference");
-    const client = new InferenceClient(token);
+    const contentType =
+      response.headers.get("content-type") || "image/jpeg";
 
-    const image = await client.textToImage({
-      provider: "auto",
-      model: "black-forest-labs/FLUX.1-schnell",
-      inputs: prompt,
-      parameters: {
-        num_inference_steps: 5
-      }
-    });
+    if (!contentType.startsWith("image/")) {
+      throw new Error("Sunucudan geçerli görsel gelmedi.");
+    }
 
-    const buffer = Buffer.from(await image.arrayBuffer());
+    const buffer = Buffer.from(
+      await response.arrayBuffer()
+    );
 
     res.json({
       success: true,
-      image: `data:${image.type || "image/png"};base64,${buffer.toString("base64")}`
+      image: `data:${contentType};base64,${buffer.toString("base64")}`
     });
 
   } catch (err) {
-    console.error("IPON Hugging Face 2D hatası:", err);
+    console.error("IPON 2D üretim hatası:", err);
 
     res.status(502).json({
-      error: "Görsel üretilemedi. Hugging Face model veya sağlayıcı durumunu kontrol et."
+      error: "Görsel üretilemedi: " + err.message
     });
   }
 });
