@@ -1167,7 +1167,6 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
  <form id="chatForm">
   <input id="message" placeholder="IPON AI'ye mesaj yaz..." autocomplete="off" required>
   <button type="button" id="voiceButton" title="Sesli sohbeti aç">🎙️</button>
-  <button id="sendButton" type="submit">Gönder</button>
  </form>
 </section>
 </main>
@@ -1828,7 +1827,6 @@ async function sendChatMessage(e){
  if(hostViewingSession){
   if(!content)return;
   try{
-   $("sendButton").disabled=true;
    await request("/api/admin/human-chats/"+encodeURIComponent(hostViewingSession.sessionId)+"/reply",{
     method:"POST",
     body:JSON.stringify({content})
@@ -1838,7 +1836,6 @@ async function sendChatMessage(e){
   }catch(err){
    alert("HOST mesajı gönderilemedi: "+err.message);
   }finally{
-   $("sendButton").disabled=false;
   }
   return;
  }
@@ -1846,7 +1843,6 @@ async function sendChatMessage(e){
  if(humanSession&&humanSession.status==="accepted"){
   if(!content)return;
   try{
-   $("sendButton").disabled=true;
    await request("/api/human-chat/message",{
     method:"POST",
     body:JSON.stringify({chatId:String(humanSession.chatId),content})
@@ -1856,7 +1852,6 @@ async function sendChatMessage(e){
   }catch(err){
    alert("Mesaj gönderilemedi: "+err.message);
   }finally{
-   $("sendButton").disabled=false;
   }
   return;
  }
@@ -1875,7 +1870,6 @@ async function sendChatMessage(e){
  saveChats();
  renderChatList();
  renderMessages();
- $("sendButton").disabled=true;
 
  try{
   const data=await request("/api/chat",{
@@ -1905,7 +1899,6 @@ chatId:String(currentChat)
   saveChats();
   renderMessages();
  }finally{
-  $("sendButton").disabled=false;
   input.focus();
  }
 }
@@ -1995,7 +1988,6 @@ function updateHumanControls(){
  $("requestHuman").disabled=active;
  $("endHuman").disabled=!active;
  $("message").disabled=false;
- $("sendButton").disabled=false;
  $("photoButton").disabled=accepted;
  $("trollMode").disabled=accepted;
  $("goodMode").disabled=accepted;
