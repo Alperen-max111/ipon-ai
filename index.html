@@ -4207,7 +4207,11 @@ function initFeatureCatalog() {
         if (message) {
           message.value = "IPON INFINITY özelliği: " + item.name + ". Bu konuda bana yardımcı ol. Eğer bu özellik uygulamada henüz gerçek bir modül olarak bulunmuyorsa bunu açıkça belirt ve şu anda sohbet içinde yapabileceğin kısmını gerçekleştir.";
           message.focus();
-          message.dispatchEvent(new Event("input", {bubbles:true}));
+          const chatForm = document.getElementById("chatForm");
+          if (chatForm) {
+            if (typeof chatForm.requestSubmit === "function") chatForm.requestSubmit();
+            else chatForm.dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}));
+          }
         }
       });
       card.append(categoryLabel, title, note, launch);
