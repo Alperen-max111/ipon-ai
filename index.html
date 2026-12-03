@@ -790,6 +790,13 @@ body[data-theme] .auth-logo{
  .visual-studio-card{padding:12px}
  .visual-studio-result model-viewer{height:280px}
 }
+/* Diğer bölümü: ayar içindeki kısayollar */
+.other-action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.other-action-grid button{width:100%;min-height:44px;white-space:normal}
+@media(max-width:600px){.other-action-grid{grid-template-columns:1fr}}
+/* Kurulum düğmesini mesaj gönderme alanından uzak tut. */
+#iponInstallButton{top:82px!important;bottom:auto!important;right:16px!important}
+@media(max-width:600px){#iponInstallButton{top:68px!important;right:10px!important;padding:10px 12px!important;font-size:12px!important}}
 </style>
 </head>
 
@@ -1263,6 +1270,7 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
         <button data-setting="account">👤 Hesap</button>
         <button data-setting="identity">🤖 Kiminle konuşuyorum?</button>
         <button data-setting="host">🛠️ HOST</button>
+        <button data-setting="other">🧩 Diğer</button>
       </div>
 
       <div id="settingsContent">
@@ -3194,7 +3202,91 @@ function showSettingsPage(page) {
     `;
   }
 
+  else if (page === "other") {
+    html = `
+      <h2>🧩 Diğer</h2>
+      <p class="setting-description">Sohbet modları, destek ve IPON araçlarına buradan ulaşabilirsin.</p>
+
+      ${settingGroup("🎭 Sohbet modları", "Kullanmak istediğin modu seç.", `
+        <div class="other-action-grid">
+          <button type="button" data-other-action="goodMode">😇 İYİ MOD</button>
+          <button type="button" data-other-action="badMode">😈 KÖTÜ MOD</button>
+          <button type="button" data-other-action="codeModeButton">💻 KOD MODU</button>
+          <button type="button" data-other-action="trollMode" id="otherTrollButton">🎭 TROLLEME</button>
+        </div>
+        <p id="otherModeStatus" class="setting-description">Aktif mod: İYİ MOD</p>
+      `)}
+      
+      ${settingGroup("🎧 HOST desteği", "Bir konuda insan desteği almak için istek gönderebilir, açık desteği bitirebilirsin.", `
+        <p>Bir konuda HOST desteği almak istersen istek gönderebilirsin.</p>
+        <div class="other-action-grid">
+          <button type="button" data-other-action="requestHuman">🎧 HOST desteği iste</button>
+          <button type="button" data-other-action="whoButton">❓ Kiminle konuşuyorum?</button>
+          <button type="button" data-other-action="endHuman">Desteği bitir</button>
+        </div>
+        <p id="otherHumanStatus" class="setting-description"></p>
+      `)}
+      
+      ${settingGroup("🌌 IPON araçları", "IPON'un diğer çalışma alanlarını buradan aç.", `
+        <div class="other-action-grid">
+          <button type="button" data-other-action="infinityButton">🌌 IPON INFINITY</button>
+          <button type="button" data-other-action="homeworkButton">📚 Sınıf Ödevleri</button>
+          <button type="button" data-other-action="visualStudioButton">🎨 IPON VISUAL STUDIO</button>
+          <button type="button" data-other-action="projectForgeButton">🏗️ IPON PROJECT FORGE</button>
+        </div>
+      `)}
+      
+      ${settingGroup("👑 Hesap ve geliştirici", "HOST ve geliştirici girişleri.", `
+        <div class="other-action-grid">
+          <button type="button" data-other-action="adminLoginBtn">👥 HOST Girişi</button>
+          <button type="button" data-other-action="developerLoginBtn">👑 Geliştirici Olarak Tanın</button>
+        </div>
+      `)}
+      
+      ${settingGroup("ℹ️ IPON AI", "Projenin sloganı ve kimliği.", `
+        <h3>İSİM ABLAMDAN İLHAMLA</h3>
+      `)}
+    `;
+  }
+
   settingsContent.innerHTML = html;
+
+  // Diğer sayfasındaki kısayollar mevcut uygulama kontrollerini tetikler.
+  if (page === "other") {
+    settingsContent.querySelectorAll("[data-other-action]").forEach(button => {
+      button.addEventListener("click", () => {
+        const target = document.getElementById(button.dataset.otherAction);
+        if (target) target.click();
+        if (button.dataset.otherAction === "trollMode") {
+          const status = document.getElementById("otherModeStatus");
+          const original = document.getElementById("trollMode");
+          if (status && original) status.textContent = original.textContent;
+          button.textContent = original?.textContent || "🎭 TROLLEME";
+        }
+        if (button.dataset.otherAction === "goodMode" ||
+            button.dataset.otherAction === "badMode" ||
+            button.dataset.otherAction === "codeModeButton") {
+          const status = document.getElementById("otherModeStatus");
+          if (status) status.textContent = "Aktif mod: " +
+            (button.dataset.otherAction === "goodMode" ? "İYİ MOD" :
+             button.dataset.otherAction === "badMode" ? "KÖTÜ MOD" : "KOD MODU");
+        }
+      });
+    });
+    const troll = document.getElementById("trollMode");
+    const trollShortcut = settingsContent.querySelector('[data-other-action="trollMode"]');
+    if (troll && trollShortcut) trollShortcut.textContent = troll.textContent;
+    const humanStatus = document.getElementById("humanStatus");
+    const otherHumanStatus = document.getElementById("otherHumanStatus");
+    if (humanStatus && otherHumanStatus) {
+      otherHumanStatus.textContent = humanStatus.textContent;
+      const observer = new MutationObserver(() => {
+        otherHumanStatus.textContent = humanStatus.textContent;
+      });
+      observer.observe(humanStatus, { childList: true, subtree: true, characterData: true });
+      window.setTimeout(() => observer.disconnect(), 60000);
+    }
+  }
 
   // Tema seçimi
   settingsContent.querySelectorAll("[data-theme-choice]").forEach(button => {
@@ -4535,7 +4627,7 @@ checkSession();
   button.textContent = "📲 IPON AI'yi yükle";
   button.setAttribute("aria-label", "IPON AI uygulamasını cihaza yükle");
   button.style.cssText = [
-    "position:fixed","right:16px","bottom:16px","z-index:100000",
+    "position:fixed","right:16px","top:82px","z-index:100000",
     "padding:13px 17px","border-radius:14px",
     "background:linear-gradient(135deg,#8055ff,#5140c9)",
     "color:white","font-weight:800","box-shadow:0 8px 28px #0008",
@@ -4589,5 +4681,24 @@ checkSession();
 })();
 </script>
 
+
+<script>
+/* Sohbet ekranını sade tut: bu kısayollar Ayarlar > Diğer bölümünde sunulur. */
+(() => {
+  const ids = [
+    "infinityButton","homeworkButton","visualStudioButton","projectForgeButton",
+    "adminLoginBtn","developerLoginBtn","goodMode","badMode","codeModeButton",
+    "modeInfo","requestHuman","whoButton","endHuman","trollMode"
+  ];
+  const hide = () => ids.forEach(id => {
+    document.querySelectorAll('[id="' + id + '"]').forEach(el => {
+      el.style.display = "none";
+    });
+  });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hide, { once: true });
+  } else hide();
+})();
+</script>
 </body>
 </html>
