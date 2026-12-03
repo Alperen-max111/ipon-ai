@@ -2427,6 +2427,68 @@ app.delete("/api/swarm/agents/:id", requireUser, async (req, res) => {
 // COMMAND - GÖREV KUYRUĞU
 // ==========================================
 
+// IPON AUTOPILOT — büyük hedefleri kullanıcı onaylı görevlere böler.
+app.post("/api/autopilot/plan", requireUser, async (req, res) => {
+  try {
+    const goal = String(req.body?.goal || "").trim();
+    if (goal.length < 8 || goal.length > 3000) {
+      return res.status(400).json({ error: "Hedef 8-3000 karakter arasında olmalı." });
+    }
+
+    const planner = await groqChat([
+      {
+        role: "system",
+        content: "Sen IPON AUTOPILOT görev planlayıcısısın. Yalnızca JSON üret: {\"summary\":\"...\",\"tasks\":[{\"title\":\"...\",\"description\":\"...\"}]}. En fazla 10 küçük, sıralı ve uygulanabilir görev oluştur. Her görev bağımsız anlaşılabilsin. Dış dünyada işlem yapma, hiçbir şeyi çalıştırdığını iddia etme. Tehlikeli veya yaşa uygun olmayan hedefleri güvenli alternatife dönüştür. JSON dışında metin yazma."
+      },
+      { role: "user", content: "HEDEF:\n" + goal }
+    ], { maxTokens: 1100, temperature: 0.25 });
+
+    let parsed;
+    try {
+      parsed = JSON.parse(planner.replace(/```(?:json)?/gi, "").trim());
+    } catch {
+      return res.status(502).json({ error: "Görev planı düzgün oluşturulamadı. Tekrar deneyebilirsin." });
+    }
+
+    const tasks = Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 10) : [];
+    const cleanTasks = tasks.map(task => ({
+      title: String(task?.title || "").trim().slice(0, 200),
+      description: String(task?.description || "").trim().slice(0, 3000)
+    })).filter(task => task.title.length >= 3);
+
+    if (!cleanTasks.length) {
+      return res.status(502).json({ error: "Bu hedef için geçerli görev adımları üretilemedi." });
+    }
+
+    const created = [];
+    for (const task of cleanTasks) {
+      const result = await pool.query(
+        `INSERT INTO ipon_tasks
+          (user_id, title, description, status, requires_approval)
+         VALUES ($1, $2, $3, 'queued', TRUE)
+         RETURNING id, title, description, status, requires_approval, created_at`,
+        [req.user.id, task.title, task.description]
+      );
+      created.push(result.rows[0]);
+    }
+
+    await recordEvent(req.user.id, "autopilot_plan_created", {
+      taskCount: created.length
+    });
+
+    res.status(201).json({
+      success: true,
+      summary: String(parsed.summary || "Hedefin görev planı hazır.").slice(0, 1000),
+      tasks: created,
+      approvalRequired: true,
+      message: "Plan kaydedildi. Görevler sen onaylamadan çalıştırılmaz."
+    });
+  } catch (err) {
+    console.error("IPON AUTOPILOT plan:", err);
+    res.status(err.status || 502).json({ error: "Otomatik plan şu anda oluşturulamadı." });
+  }
+});
+
 app.get("/api/command/tasks", requireUser, async (req, res) => {
   try {
     const result = await pool.query(
@@ -2685,6 +2747,29 @@ app.post("/api/memory", requireUser, async (req, res) => {
     res.status(500).json({
       error: "Hafıza kaydedilemedi."
     });
+  }
+});
+
+app.put("/api/memory/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+    const { category, content } = req.body || {};
+    if (!id || !validText(category, 60) || !validText(content, 3000)) {
+      return res.status(400).json({ error: "Hafıza bilgileri geçersiz." });
+    }
+    const result = await pool.query(
+      `UPDATE ipon_memory
+       SET category = $1, content = $2, updated_at = NOW()
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, category, content, created_at, updated_at`,
+      [category.trim(), content.trim(), id, req.user.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: "Hafıza kaydı bulunamadı." });
+    await recordEvent(req.user.id, "memory_updated", { memoryId: id });
+    res.json({ memory: result.rows[0] });
+  } catch (err) {
+    console.error("Hafıza güncelleme:", err);
+    res.status(500).json({ error: "Hafıza güncellenemedi." });
   }
 });
 
