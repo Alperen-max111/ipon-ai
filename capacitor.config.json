@@ -1,0 +1,15 @@
+{
+  "appId": "com.iponai.app",
+  "appName": "IPON AI",
+  "webDir": "www",
+  "server": {
+    "url": "https://ipon-ai-3.onrender.com",
+    "cleartext": false,
+    "allowNavigation": [
+      "ipon-ai-3.onrender.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
