@@ -4130,7 +4130,7 @@ async function loadOmniversePanel() {
   }
 }
 
-document.getElementById("omniverseButton").addEventListener("click", () => {
+document.getElementById("omniverseButton")?.addEventListener("click", () => {
   document.getElementById("mainHeader").style.display = "none";
   document.getElementById("chatView").style.display = "none";
   document.getElementById("infinityPanel").style.display = "none";
