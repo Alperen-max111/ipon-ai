@@ -3359,6 +3359,14 @@ $("message").addEventListener("keydown", event => {
 // ELEVENLABS + OTOMATİK TARAYICI SESİ YEDEĞİ
 let iponAudio = null;
 
+function cleanTextForSpeech(text) {
+  return String(text || "")
+    // Emojileri yalnızca seslendirme kopyasından çıkar; ekrandaki mesaj değişmez.
+    .replace(/[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\uFE0F\\u200D\\u{1F3FB}-\\u{1F3FF}]/gu, "")
+    .replace(/\\s{2,}/g, " ")
+    .trim();
+}
+
 function speakWithBrowser(text) {
   return new Promise(resolve => {
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
@@ -3368,7 +3376,7 @@ function speakWithBrowser(text) {
 
     try {
       speechSynthesis.cancel();
-      const speech = new SpeechSynthesisUtterance(String(text || ""));
+      const speech = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
       speech.lang = "tr-TR";
       speech.rate = Math.max(0.5, Math.min(2, Number(iponSettings.voiceRate) || 1));
       speech.volume = Math.max(0, Math.min(1, Number(iponSettings.voiceVolume) || 0));
