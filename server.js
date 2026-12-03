@@ -1337,6 +1337,261 @@ const OMNIA_MODULE_INFO = {
   INSTITUTE: { name: "Enstitü", status: "development" }
 };
 
+// ==========================================
+// IPON OMNIVERSE CORE API
+// ==========================================
+
+const OMNIVERSE_SYSTEMS = [
+  { key: "BRAIN", name: "OMNIVERSE BRAIN", icon: "🧠", description: "Kişisel çalışma merkezi, görev özeti ve olay akışı." },
+  { key: "BUILDER", name: "OMNIVERSE BUILDER", icon: "🏗️", description: "Projeler ve üretim görevleri. NEXUS proje altyapısını kullanır." },
+  { key: "WORLDS", name: "OMNIVERSE WORLDS", icon: "🌍", description: "Kullanıcının kendi sanal dünya taslaklarını saklar." },
+  { key: "AGENTS", name: "OMNIVERSE AGENTS", icon: "🤖", description: "SWARM altyapısıyla kişisel yapay zekâ ajanlarını yönetir." },
+  { key: "CLOUD", name: "OMNIVERSE CLOUD", icon: "☁️", description: "Proje çıktıları ve metin belgeleri için kişisel bulut alanı." },
+  { key: "MARKET", name: "OMNIVERSE MARKET", icon: "🛒", description: "Paylaşım öncesi özel pazar taslakları; herkese açık yayın içermez." },
+  { key: "LAB", name: "OMNIVERSE LAB", icon: "🔬", description: "Kod, bilim ve araştırma notlarını saklar." },
+  { key: "ARCADE", name: "OMNIVERSE ARCADE", icon: "🎮", description: "Oyun fikirleri ve oyun tasarım belgeleri oluşturur." },
+  { key: "GOVERNANCE", name: "OMNIVERSE GOVERNANCE", icon: "🏛️", description: "Hesap kapsamındaki modül izinleri ve kişisel ayarlar." },
+  { key: "NETWORK", name: "OMNIVERSE NETWORK", icon: "📡", description: "Modüller arası olay akışını ve bağlantı durumunu gösterir." }
+];
+
+const OMNIVERSE_ARTIFACT_KINDS = new Set([
+  "world", "cloud_note", "market_draft", "lab_note", "arcade_design", "builder_output"
+]);
+
+app.get("/api/omniverse/status", requireUser, async (req, res) => {
+  try {
+    const [counts, moduleResult, events] = await Promise.all([
+      pool.query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM ipon_projects WHERE user_id = $1) AS projects,
+          (SELECT COUNT(*)::int FROM ipon_agents WHERE user_id = $1) AS agents,
+          (SELECT COUNT(*)::int FROM ipon_tasks WHERE user_id = $1) AS tasks,
+          (SELECT COUNT(*)::int FROM ipon_artifacts WHERE user_id = $1) AS artifacts,
+          (SELECT COUNT(*)::int FROM ipon_memory WHERE user_id = $1) AS memories
+      `, [req.user.id]),
+      pool.query(
+        `SELECT module_key, enabled, settings, updated_at
+         FROM ipon_modules
+         WHERE user_id = $1 AND module_key LIKE 'OMNIVERSE_%'`,
+        [req.user.id]
+      ),
+      pool.query(
+        `SELECT event_type, payload, created_at
+         FROM ipon_events WHERE user_id = $1
+         ORDER BY created_at DESC LIMIT 12`,
+        [req.user.id]
+      )
+    ]);
+
+    const saved = new Map(moduleResult.rows.map(row => [row.module_key, row]));
+    const stats = counts.rows[0];
+
+    res.json({
+      name: "IPON OMNIVERSE",
+      version: "1.0.0",
+      core: "online",
+      stats,
+      systems: OMNIVERSE_SYSTEMS.map(system => {
+        const row = saved.get("OMNIVERSE_" + system.key);
+        return {
+          ...system,
+          enabled: row ? row.enabled : true,
+          settings: row?.settings || {}
+        };
+      }),
+      recentEvents: events.rows
+    });
+  } catch (err) {
+    console.error("OMNIVERSE status:", err);
+    res.status(500).json({ error: "OMNIVERSE durumu alınamadı." });
+  }
+});
+
+app.put("/api/omniverse/systems/:systemKey", requireUser, async (req, res) => {
+  try {
+    const key = String(req.params.systemKey || "").toUpperCase();
+    if (!OMNIVERSE_SYSTEMS.some(system => system.key === key)) {
+      return res.status(404).json({ error: "OMNIVERSE sistemi bulunamadı." });
+    }
+    if (typeof req.body?.enabled !== "boolean") {
+      return res.status(400).json({ error: "enabled true veya false olmalı." });
+    }
+
+    const moduleKey = "OMNIVERSE_" + key;
+    const result = await pool.query(
+      `INSERT INTO ipon_modules (user_id, module_key, enabled, settings, updated_at)
+       VALUES ($1, $2, $3, '{}'::jsonb, NOW())
+       ON CONFLICT (user_id, module_key)
+       DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = NOW()
+       RETURNING module_key, enabled`,
+      [req.user.id, moduleKey, req.body.enabled]
+    );
+
+    await recordEvent(req.user.id, "omniverse_system_toggled", {
+      system: key, enabled: req.body.enabled
+    });
+    res.json({ success: true, system: result.rows[0] });
+  } catch (err) {
+    console.error("OMNIVERSE system toggle:", err);
+    res.status(500).json({ error: "Sistem ayarı kaydedilemedi." });
+  }
+});
+
+app.get("/api/omniverse/tasks", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, project_id, agent_id, title, description, result, status,
+              requires_approval, approved_at, created_at, updated_at
+       FROM ipon_tasks WHERE user_id = $1
+       ORDER BY updated_at DESC LIMIT 100`,
+      [req.user.id]
+    );
+    res.json({ tasks: result.rows });
+  } catch (err) {
+    console.error("OMNIVERSE tasks:", err);
+    res.status(500).json({ error: "Görevler alınamadı." });
+  }
+});
+
+app.post("/api/omniverse/tasks", requireUser, async (req, res) => {
+  try {
+    const { title, description = "", projectId = null } = req.body || {};
+    if (!validText(title, 200) || typeof description !== "string" || description.length > 4000) {
+      return res.status(400).json({ error: "Görev başlığı veya açıklaması geçersiz." });
+    }
+
+    let safeProjectId = null;
+    if (projectId !== null && projectId !== "") {
+      safeProjectId = parsePositiveId(projectId);
+      if (!safeProjectId) return res.status(400).json({ error: "Proje numarası geçersiz." });
+      const owned = await pool.query(
+        "SELECT id FROM ipon_projects WHERE id = $1 AND user_id = $2",
+        [safeProjectId, req.user.id]
+      );
+      if (!owned.rows.length) return res.status(404).json({ error: "Proje bulunamadı." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_tasks
+        (user_id, project_id, title, description, status, requires_approval)
+       VALUES ($1, $2, $3, $4, 'queued', TRUE)
+       RETURNING id, project_id, title, description, result, status,
+                 requires_approval, created_at, updated_at`,
+      [req.user.id, safeProjectId, title.trim(), description.trim()]
+    );
+
+    await recordEvent(req.user.id, "omniverse_task_created", { taskId: result.rows[0].id });
+    res.status(201).json({ task: result.rows[0] });
+  } catch (err) {
+    console.error("OMNIVERSE task create:", err);
+    res.status(500).json({ error: "Görev oluşturulamadı." });
+  }
+});
+
+app.patch("/api/omniverse/tasks/:id", requireUser, async (req, res) => {
+  try {
+    const id = parsePositiveId(req.params.id);
+    const { status, result: taskResult } = req.body || {};
+    const allowedStatuses = ["queued", "in_progress", "completed", "cancelled"];
+    if (!id || (status !== undefined && !allowedStatuses.includes(status)) ||
+        (taskResult !== undefined && (typeof taskResult !== "string" || taskResult.length > 12000))) {
+      return res.status(400).json({ error: "Görev güncellemesi geçersiz." });
+    }
+
+    const updated = await pool.query(
+      `UPDATE ipon_tasks
+       SET status = COALESCE($1, status),
+           result = COALESCE($2, result),
+           updated_at = NOW()
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, title, description, result, status, updated_at`,
+      [status ?? null, taskResult ?? null, id, req.user.id]
+    );
+    if (!updated.rows.length) return res.status(404).json({ error: "Görev bulunamadı." });
+
+    await recordEvent(req.user.id, "omniverse_task_updated", { taskId: id, status: status || null });
+    res.json({ task: updated.rows[0] });
+  } catch (err) {
+    console.error("OMNIVERSE task update:", err);
+    res.status(500).json({ error: "Görev güncellenemedi." });
+  }
+});
+
+app.get("/api/omniverse/artifacts", requireUser, async (req, res) => {
+  try {
+    const kind = typeof req.query.kind === "string" ? req.query.kind : "";
+    const values = [req.user.id];
+    let where = "user_id = $1";
+    if (kind && OMNIVERSE_ARTIFACT_KINDS.has(kind)) {
+      values.push(kind);
+      where += " AND kind = $2";
+    }
+    const result = await pool.query(
+      `SELECT id, project_id, kind, title, content, metadata, created_at
+       FROM ipon_artifacts WHERE ${where}
+       ORDER BY created_at DESC LIMIT 100`,
+      values
+    );
+    res.json({ artifacts: result.rows });
+  } catch (err) {
+    console.error("OMNIVERSE artifacts:", err);
+    res.status(500).json({ error: "Çıktılar alınamadı." });
+  }
+});
+
+app.post("/api/omniverse/artifacts", requireUser, async (req, res) => {
+  try {
+    const { kind, title, content = "", projectId = null, metadata = {} } = req.body || {};
+    if (!OMNIVERSE_ARTIFACT_KINDS.has(kind) || !validText(title, 200) ||
+        typeof content !== "string" || content.length > 30000 ||
+        !metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+      return res.status(400).json({ error: "Çıktı bilgileri geçersiz." });
+    }
+
+    let safeProjectId = null;
+    if (projectId !== null && projectId !== "") {
+      safeProjectId = parsePositiveId(projectId);
+      if (!safeProjectId) return res.status(400).json({ error: "Proje numarası geçersiz." });
+      const owned = await pool.query(
+        "SELECT id FROM ipon_projects WHERE id = $1 AND user_id = $2",
+        [safeProjectId, req.user.id]
+      );
+      if (!owned.rows.length) return res.status(404).json({ error: "Proje bulunamadı." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO ipon_artifacts
+        (user_id, project_id, kind, title, content, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       RETURNING id, project_id, kind, title, content, metadata, created_at`,
+      [req.user.id, safeProjectId, kind, title.trim(), content, JSON.stringify(metadata)]
+    );
+    await recordEvent(req.user.id, "omniverse_artifact_created", {
+      artifactId: result.rows[0].id, kind
+    });
+    res.status(201).json({ artifact: result.rows[0] });
+  } catch (err) {
+    console.error("OMNIVERSE artifact create:", err);
+    res.status(500).json({ error: "Çıktı kaydedilemedi." });
+  }
+});
+
+app.get("/api/omniverse/events", requireUser, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT event_type, payload, created_at
+       FROM ipon_events WHERE user_id = $1
+       ORDER BY created_at DESC LIMIT 50`,
+      [req.user.id]
+    );
+    res.json({ events: result.rows });
+  } catch (err) {
+    console.error("OMNIVERSE events:", err);
+    res.status(500).json({ error: "Olay akışı alınamadı." });
+  }
+});
+
+// ==========================================
 // OMNIA DURUMU
 app.get("/api/omnia/status", requireUser, async (req, res) => {
   try {
