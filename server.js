@@ -246,18 +246,6 @@ async function groqChat(messages, options = {}) {
   if (options.webSearch && (options.model || TEXT_MODEL) === TEXT_MODEL) {
     requestBody.tools = [{ type: "browser_search" }];
   }
-if (globalThis.ipon2DNextAllowed &&
-    Date.now() < globalThis.ipon2DNextAllowed) {
-  const wait = Math.ceil(
-    (globalThis.ipon2DNextAllowed - Date.now()) / 1000
-  );
-
-  return res.status(429).json({
-    error: `Çok fazla görsel isteği. ${wait} saniye bekle.`
-  });
-}
-
-globalThis.ipon2DNextAllowed = Date.now() + 30000;
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
     {
@@ -1573,6 +1561,105 @@ app.post("/api/omniverse/artifacts", requireUser, async (req, res) => {
   } catch (err) {
     console.error("OMNIVERSE artifact create:", err);
     res.status(500).json({ error: "Çıktı kaydedilemedi." });
+  }
+});
+
+// OMNIVERSE BRAIN: görevleri kullanıcının aktif ajanlarıyla işler.
+const omniverseBrainCooldown = new Map();
+app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
+  let taskId = null;
+  try {
+    const prompt = String(req.body?.prompt || "").trim();
+    if (prompt.length < 5 || prompt.length > 5000) {
+      return res.status(400).json({ error: "Görev 5-5000 karakter arasında olmalı." });
+    }
+
+    const cooldownUntil = omniverseBrainCooldown.get(String(req.user.id)) || 0;
+    if (Date.now() < cooldownUntil) {
+      const wait = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      return res.status(429).json({ error: `BRAIN için ${wait} saniye bekle.` });
+    }
+    omniverseBrainCooldown.set(String(req.user.id), Date.now() + 20000);
+
+    const agentResult = await pool.query(
+      `SELECT id, name, role, instructions
+       FROM ipon_agents
+       WHERE user_id = $1 AND enabled = TRUE
+       ORDER BY created_at ASC LIMIT 3`,
+      [req.user.id]
+    );
+    if (!agentResult.rows.length) {
+      omniverseBrainCooldown.delete(String(req.user.id));
+      return res.status(409).json({
+        error: "Önce SWARM bölümünden en az bir aktif uzman ajan oluştur."
+      });
+    }
+
+    const taskInsert = await pool.query(
+      `INSERT INTO ipon_tasks
+        (user_id, title, description, status, requires_approval, approved_at)
+       VALUES ($1, $2, $3, 'in_progress', FALSE, NOW())
+       RETURNING id`,
+      [req.user.id, prompt.slice(0, 200), prompt]
+    );
+    taskId = taskInsert.rows[0].id;
+
+    const agentReports = [];
+    for (const agent of agentResult.rows) {
+      const report = await groqChat([
+        {
+          role: "system",
+          content: `Sen IPON OMNIVERSE içinde çalışan uzman bir ajansın. Rolün: ${agent.role}. Talimatların: ${agent.instructions || "Görevi dikkatlice analiz et ve uygulanabilir öneriler üret."}. Yalnızca verilen göreve odaklan. Bilmediğin bilgiyi uydurma. Tehlikeli veya yaşa uygun olmayan istekleri güvenli biçimde ele al. Yanıtını Türkçe ve özlü ver.`
+        },
+        { role: "user", content: prompt }
+      ], { maxTokens: 700, temperature: 0.4 });
+      agentReports.push({ agentId: agent.id, agentName: agent.name, role: agent.role, report });
+    }
+
+    const synthesis = await groqChat([
+      {
+        role: "system",
+        content: "Sen IPON OMNIVERSE BRAIN koordinatörüsün. Uzman ajan raporlarını karşılaştır, çelişkileri belirt ve tek, uygulanabilir, Türkçe bir sonuç hazırla. Ajanların yapmadığı işlemleri yapılmış gibi gösterme."
+      },
+      {
+        role: "user",
+        content: `ANA GÖREV:\n${prompt}\n\nUZMAN RAPORLARI:\n${agentReports.map((item, index) => `AJAN ${index + 1} - ${item.agentName} (${item.role}):\n${item.report}`).join("\n\n")}`
+      }
+    ], { maxTokens: 1400, temperature: 0.35 });
+
+    await pool.query(
+      `UPDATE ipon_tasks SET result = $1, status = 'completed',
+       updated_at = NOW() WHERE id = $2 AND user_id = $3`,
+      [synthesis, taskId, req.user.id]
+    );
+    const artifact = await pool.query(
+      `INSERT INTO ipon_artifacts (user_id, kind, title, content, metadata)
+       VALUES ($1, 'builder_output', $2, $3, $4::jsonb)
+       RETURNING id`,
+      [req.user.id, "BRAIN sonucu: " + prompt.slice(0, 150), synthesis,
+       JSON.stringify({ taskId, agentCount: agentReports.length, agentIds: agentReports.map(a => a.agentId) })]
+    );
+    await recordEvent(req.user.id, "omniverse_brain_completed", {
+      taskId, artifactId: artifact.rows[0].id, agentCount: agentReports.length
+    });
+
+    res.json({
+      success: true,
+      taskId,
+      artifactId: artifact.rows[0].id,
+      agentCount: agentReports.length,
+      agents: agentReports.map(({ agentId, agentName, role }) => ({ agentId, agentName, role })),
+      result: synthesis
+    });
+  } catch (err) {
+    console.error("OMNIVERSE BRAIN:", err);
+    if (taskId !== null) {
+      await pool.query(
+        "UPDATE ipon_tasks SET status='cancelled', updated_at=NOW() WHERE id=$1 AND user_id=$2",
+        [taskId, req.user.id]
+      ).catch(() => {});
+    }
+    res.status(err.status || 502).json({ error: "BRAIN görevi tamamlanamadı. Biraz sonra tekrar dene." });
   }
 });
 
@@ -3190,6 +3277,11 @@ const model = await threeWs.forge(prompt, {
 // IPON AI - ÜCRETSİZ 2D GÖRSEL ÜRETİMİ
 app.post("/api/visual/2d", requireUser, async (req, res) => {
   try {
+    if (globalThis.ipon2DNextAllowed && Date.now() < globalThis.ipon2DNextAllowed) {
+      const wait = Math.ceil((globalThis.ipon2DNextAllowed - Date.now()) / 1000);
+      return res.status(429).json({ error: `Çok fazla görsel isteği. ${wait} saniye bekle.` });
+    }
+    globalThis.ipon2DNextAllowed = Date.now() + 30000;
     const prompt = String(req.body?.prompt || "").trim();
 
     if (prompt.length < 3 || prompt.length > 2048) {
