@@ -3356,19 +3356,71 @@ $("message").addEventListener("keydown", event => {
   }
 });
 
-// ELEVENLABS SESLENDİRME
+// ELEVENLABS + OTOMATİK TARAYICI SESİ YEDEĞİ
 let iponAudio = null;
 
-speakIPON = async function(text) {
-  try {
-    if (iponAudio) {
-      iponAudio.pause();
-      iponAudio = null;
+function speakWithBrowser(text) {
+  return new Promise(resolve => {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      resolve(false);
+      return;
     }
 
-    $("voiceStatus").textContent = "IPON SES HAZIRLIYOR...";
-    $("voiceTranscript").textContent = text;
+    try {
+      speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(String(text || ""));
+      speech.lang = "tr-TR";
+      speech.rate = Math.max(0.5, Math.min(2, Number(iponSettings.voiceRate) || 1));
+      speech.volume = Math.max(0, Math.min(1, Number(iponSettings.voiceVolume) || 0));
 
+      const voices = speechSynthesis.getVoices();
+      const selectedVoice = voices.find(voice =>
+        voice.name === iponSettings.voiceName && /^tr(-|_)/i.test(voice.lang)
+      );
+      const turkishVoice = voices.find(voice => /^tr(-|_)/i.test(voice.lang));
+      if (selectedVoice || turkishVoice) speech.voice = selectedVoice || turkishVoice;
+
+      speech.onstart = () => {
+        $("voiceStatus").textContent = "IPON AI KONUŞUYOR";
+        $("voiceTranscript").textContent = text;
+      };
+      speech.onend = () => {
+        if ($("voiceScreen").classList.contains("open")) {
+          $("voiceStatus").textContent = "IPON AI SESLİ MOD";
+          $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+        }
+        resolve(true);
+      };
+      speech.onerror = event => {
+        console.warn("Tarayıcı seslendirme hatası:", event.error || "bilinmiyor");
+        if ($("voiceScreen").classList.contains("open")) {
+          $("voiceStatus").textContent = "IPON AI SESLİ MOD";
+        }
+        resolve(false);
+      };
+      speechSynthesis.speak(speech);
+    } catch (error) {
+      console.warn("Tarayıcı seslendirmesi başlatılamadı:", error);
+      resolve(false);
+    }
+  });
+}
+
+speakIPON = async function(text) {
+  const spokenText = String(text || "").trim();
+  if (!spokenText) return;
+
+  if (iponAudio) {
+    iponAudio.pause();
+    iponAudio = null;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+
+  $("voiceStatus").textContent = "IPON SES HAZIRLIYOR...";
+  $("voiceTranscript").textContent = spokenText;
+  let audioUrl = null;
+
+  try {
     const response = await fetch("/api/tts", {
       method: "POST",
       headers: {
@@ -3376,49 +3428,62 @@ speakIPON = async function(text) {
         "Authorization": "Bearer " + userToken
       },
       body: JSON.stringify({
-        text: text,
+        text: spokenText,
         voiceId: "JBFqnCBsd6RMkjVDRZzb"
       })
     });
 
     if (!response.ok) {
-      let error = "ElevenLabs bağlantı hatası.";
+      let reason = "ElevenLabs şu anda kullanılamıyor.";
       try {
         const data = await response.json();
-        error = data.error || error;
+        reason = data.error || reason;
       } catch {}
-      throw new Error(error);
+      throw new Error(reason);
     }
 
     const audioBlob = await response.blob();
-    const audioUrl = URL.createObjectURL(audioBlob);
+    if (!audioBlob.size) throw new Error("ElevenLabs boş ses döndürdü.");
 
-    iponAudio = new Audio(audioUrl);
-    iponAudio.volume = Math.max(0, Math.min(1, iponSettings.voiceVolume));
-    iponAudio.playbackRate = Math.max(0.5, Math.min(2, iponSettings.voiceRate));
+    audioUrl = URL.createObjectURL(audioBlob);
+    const audio = new Audio(audioUrl);
+    iponAudio = audio;
+    audio.volume = Math.max(0, Math.min(1, Number(iponSettings.voiceVolume) || 0));
+    audio.playbackRate = Math.max(0.5, Math.min(2, Number(iponSettings.voiceRate) || 1));
 
-    iponAudio.onplay = () => {
+    audio.onplay = () => {
       $("voiceStatus").textContent = "IPON AI KONUŞUYOR";
+      $("voiceTranscript").textContent = spokenText;
     };
-
-    iponAudio.onended = () => {
-      URL.revokeObjectURL(audioUrl);
-      iponAudio = null;
-
+    const cleanAudio = () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      if (iponAudio === audio) iponAudio = null;
+      audioUrl = null;
+    };
+    audio.onended = () => {
+      cleanAudio();
       if ($("voiceScreen").classList.contains("open")) {
         $("voiceStatus").textContent = "IPON AI SESLİ MOD";
-        $("voiceTranscript").textContent =
-          "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+        $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
       }
     };
+    audio.onerror = () => console.warn("ElevenLabs ses dosyası oynatılamadı.");
 
-    await iponAudio.play();
-
+    await audio.play();
+    return;
   } catch (error) {
-    console.error("IPON ses hatası:", error);
-    $("voiceStatus").textContent = "SES HATASI";
-    $("voiceTranscript").textContent = error.message;
-    alert("IPON ses hatası: " + error.message);
+    console.warn("ElevenLabs kullanılamadı; Türkçe tarayıcı sesi devreye alınıyor:", error.message);
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    if (iponAudio) {
+      iponAudio.pause();
+      iponAudio = null;
+    }
+  }
+
+  const fallbackWorked = await speakWithBrowser(spokenText);
+  if (!fallbackWorked && $("voiceScreen").classList.contains("open")) {
+    $("voiceStatus").textContent = "IPON AI SESLİ MOD";
+    $("voiceTranscript").textContent = "Bu tarayıcıda seslendirme kullanılamıyor. Tarayıcı ses ayarlarını kontrol et.";
   }
 };
 showSettingsPage("appearance");
