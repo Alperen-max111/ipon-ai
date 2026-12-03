@@ -284,7 +284,7 @@ async function groqChat(messages, options = {}) {
   return reply.trim();
 }
 
-function getSystemPrompt({ mode, codeMode, trollMode, globalInstruction }) {
+function getSystemPrompt({ mode, codeMode, trollMode, globalInstruction, omniverseContext }) {
   let prompt = `Sen IPON AI'sin. Kendi kimliğine sahip bir yapay zekâ asistanısın.
 
 KİMLİĞİN:
@@ -352,7 +352,12 @@ KOD MODU:
 - Uygun olduğunda hafif, yaratıcı ve eğlenceli şakalar yap.
 - Ciddi sorularda ciddiyetini koru.`;
   }
-if (globalInstruction && globalInstruction.trim()) {
+if (omniverseContext && omniverseContext.trim()) {
+  prompt += `\n\n${omniverseContext}\n\nOMNIVERSE DAVRANIŞI:
+- İlgili OMNIVERSE sistemlerini sohbetin doğal parçası olarak kullan; kullanıcıdan ayrı bir düğmeye basmasını bekleme.
+- Kayıtlı hesap bağlamını gerektiğinde kullan, ancak gerçek araç/API çağrısı olmadan görev yürüttüğünü veya kayıt oluşturduğunu iddia etme.`;
+}
+  if (globalInstruction && globalInstruction.trim()) {
   prompt += `
 
 HOST TARAFINDAN TÜM KULLANICILAR İÇİN BELİRLENEN GÜNLÜK DAVRANIŞ TALİMATI:
@@ -362,6 +367,44 @@ Bu talimat Türkiye saatiyle gün sonuna kadar tüm kullanıcılara uygulanır. 
 }
   return prompt;
 }
+// OMNIVERSE CHAT BRIDGE: etkin modüllerin hesap-özel bağlamını her sohbet isteğine ekler.
+async function loadOmniverseChatContext(userId) {
+  const moduleResult = await pool.query(
+    `SELECT module_key, enabled FROM ipon_modules
+     WHERE user_id = $1 AND module_key LIKE 'OMNIVERSE_%'`, [userId]
+  );
+  const moduleMap = new Map(moduleResult.rows.map(row => [row.module_key, row]));
+  const keys = ["BRAIN","BUILDER","WORLDS","AGENTS","CLOUD","MARKET","LAB","ARCADE","GOVERNANCE","NETWORK"];
+  const enabled = keys.filter(key => {
+    const row = moduleMap.get("OMNIVERSE_" + key);
+    return row ? row.enabled === true : true;
+  });
+  if (!enabled.length) return "";
+  const has = key => enabled.includes(key);
+  const jobs = [], labels = [];
+  const add = (label, sql) => { labels.push(label); jobs.push(pool.query(sql, [userId])); };
+  if (has("AGENTS") || has("BRAIN")) add("agents", `SELECT name, role, instructions FROM ipon_agents WHERE user_id=$1 AND enabled=TRUE ORDER BY created_at DESC LIMIT 5`);
+  if (has("BUILDER")) add("projects", `SELECT name, description, status FROM ipon_projects WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 6`);
+  if (has("BRAIN") || has("BUILDER") || has("NETWORK")) add("tasks", `SELECT title, description, result, status FROM ipon_tasks WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 5`);
+  if (["CLOUD","WORLDS","MARKET","LAB","ARCADE","BUILDER"].some(has)) add("artifacts", `SELECT kind, title, content FROM ipon_artifacts WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6`);
+  if (has("BRAIN") || has("GOVERNANCE")) add("memories", `SELECT category, content FROM ipon_memory WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 8`);
+  if (has("NETWORK")) add("events", `SELECT event_type, payload FROM ipon_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6`);
+  const results = await Promise.all(jobs);
+  const data = Object.fromEntries(labels.map((label, i) => [label, results[i].rows]));
+  return [
+    "OMNIVERSE CHAT BRIDGE — Etkin OMNIVERSE modülleri her normal sohbet mesajında bağlam olarak kullanılabilir.",
+    "ETKİN MODÜLLER: " + enabled.join(", "),
+    "KULLANIM: Kullanıcının isteğiyle ilgili hesap-özel projeleri, ajanları, görevleri, kayıtları ve hafızayı dikkate al. İlgisiz modülleri zorla kullanma.",
+    "AJANLAR: " + JSON.stringify(data.agents || []).slice(0, 4000),
+    "PROJELER: " + JSON.stringify(data.projects || []).slice(0, 3000),
+    "GÖREVLER: " + JSON.stringify(data.tasks || []).slice(0, 4000),
+    "KAYITLI ÇIKTILAR: " + JSON.stringify(data.artifacts || []).slice(0, 4000),
+    "HAFIZA: " + JSON.stringify(data.memories || []).slice(0, 3500),
+    "SON OLAYLAR: " + JSON.stringify(data.events || []).slice(0, 2000),
+    "SINIR: Bu bağlamı kullanmak gerçek bir API işlemi yapıldığı anlamına gelmez. Ajan çalıştırma veya kayıt oluşturma endpoint'i çağrılmadıysa bunları yapılmış gibi söyleme. Hesap verilerini başka kullanıcılarla karıştırma."
+  ].join("\n\n").slice(0, 20000);
+}
+
 // ==========================================
 // IPON AI CHAT ENGINE
 // ==========================================
@@ -430,11 +473,14 @@ app.post("/api/chat", requireUser, async (req, res) => {
     const globalInstruction =
       globalResult.rows[0]?.instruction || "";
 
+    const omniverseContext = await loadOmniverseChatContext(req.user.id);
+
     const systemPrompt = getSystemPrompt({
       mode: selectedMode,
       codeMode: codeMode === true,
       trollMode: trollMode === true,
-      globalInstruction
+      globalInstruction,
+      omniverseContext
     });
 
     const apiMessages = [
