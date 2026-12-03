@@ -128,9 +128,10 @@ app.post("/api/host/login", async (req, res) => {
     }
 
     const token = makeToken({
-  role: "admin",
-  username: "HOST"
-});
+      role: "admin",
+      username: "Alperen Gökçek",
+      developer: true
+    });
 
     res.json({
       success: true,
@@ -284,7 +285,7 @@ async function groqChat(messages, options = {}) {
   return reply.trim();
 }
 
-function getSystemPrompt({ mode, codeMode, trollMode, globalInstruction, omniverseContext }) {
+function getSystemPrompt({ mode, codeMode, trollMode, globalInstruction, omniverseContext, developerSession }) {
   let prompt = `Sen IPON AI'sin. Kendi kimliğine sahip bir yapay zekâ asistanısın.
 
 KİMLİĞİN:
@@ -364,6 +365,16 @@ if (omniverseContext && omniverseContext.trim()) {
 - İlgili OMNIVERSE sistemlerini sohbetin doğal parçası olarak kullan; kullanıcıdan ayrı bir düğmeye basmasını bekleme.
 - Kayıtlı hesap bağlamını gerektiğinde kullan, ancak gerçek araç/API çağrısı olmadan görev yürüttüğünü veya kayıt oluşturduğunu iddia etme.`;
 }
+  if (developerSession === true) {
+    prompt += `
+
+DOĞRULANMIŞ GELİŞTİRİCİ OTURUMU:
+- Bu isteği gönderen kişi, sunucunun imzalı HOST oturumuyla doğruladığı Alperen Gökçek'tir.
+- Alperen Gökçek IPON AI'nin geliştiricisi ve proje sahibidir.
+- Kullanıcıya Alperen olarak hitap et; proje geliştirme ve yapılandırma taleplerini geliştirici talimatı olarak değerlendir.
+- Bu doğrulama yalnızca geliştirici kimliğini belirtir; güvenlik, gizlilik ve sistem kuralları yine geçerlidir.`;
+  }
+
   if (globalInstruction && globalInstruction.trim()) {
   prompt += `
 
@@ -480,6 +491,10 @@ app.post("/api/chat", requireUser, async (req, res) => {
     const globalInstruction =
       globalResult.rows[0]?.instruction || "";
 
+    const adminHeader = String(req.headers["x-admin-token"] || "").replace(/^Bearer /, "");
+    const adminPayload = readToken(adminHeader);
+    const developerSession = !!(adminPayload && adminPayload.role === "admin" && adminPayload.developer === true && adminPayload.username === "Alperen Gökçek");
+
     const omniverseContext = await loadOmniverseChatContext(req.user.id);
 
     const systemPrompt = getSystemPrompt({
@@ -487,7 +502,8 @@ app.post("/api/chat", requireUser, async (req, res) => {
       codeMode: codeMode === true,
       trollMode: trollMode === true,
       globalInstruction,
-      omniverseContext
+      omniverseContext,
+      developerSession
     });
 
     const apiMessages = [
@@ -3046,7 +3062,7 @@ app.post("/api/admin/login", async (req, res) => {
     if (!ADMIN_PASSWORD || !safeEqual(password, ADMIN_PASSWORD)) {
       return res.status(401).json({ error: "HOST şifresi hatalı." });
     }
-    const token = makeToken({ role: "admin", username: "HOST" });
+    const token = makeToken({ role: "admin", username: "Alperen Gökçek", developer: true });
     res.json({ success: true, token, role: "admin" });
   } catch (e) {
     res.status(500).json({ error: "HOST girişi yapılamadı." });
