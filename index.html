@@ -3427,6 +3427,7 @@ speakIPON = async function(text) {
   $("voiceStatus").textContent = "IPON SES HAZIRLIYOR...";
   $("voiceTranscript").textContent = spokenText;
   let audioUrl = null;
+  let browserFallbackStarted = false;
 
   try {
     const response = await fetch("/api/tts", {
@@ -3479,12 +3480,16 @@ speakIPON = async function(text) {
       console.warn("ElevenLabs ses dosyası oynatılamadı; tarayıcı sesi kullanılacak.");
       cleanAudio();
       // Oynatma başladıktan sonra da ses dosyası bozulursa yedek sese geç.
-      speakWithBrowser(spokenText);
+      if (!browserFallbackStarted) {
+        browserFallbackStarted = true;
+        speakWithBrowser(spokenText);
+      }
     };
 
     await audio.play();
     return;
   } catch (error) {
+    browserFallbackStarted = true;
     console.warn("ElevenLabs kullanılamadı; Türkçe tarayıcı sesi devreye alınıyor:", error.message);
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     if (iponAudio) {
