@@ -1842,15 +1842,27 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
       `SELECT id, name, role, instructions
        FROM ipon_agents
        WHERE user_id = $1 AND enabled = TRUE
-       ORDER BY created_at ASC LIMIT 3`,
+       ORDER BY created_at ASC LIMIT 8`,
       [req.user.id]
     );
-    const agents = agentResult.rows;
-    if (!agents.length) {
-      omniverseBrainCooldown.delete(userKey);
-      return res.status(409).json({
-        error: "Önce SWARM bölümünden en az bir aktif uzman ajan oluştur."
-      });
+
+    // SWARM ∞: Kayıtlı kullanıcı ajanlarını, eksik kalan uzmanlık rolleriyle tamamla.
+    // Bunlar ayrı model sağlayıcıları değil; aynı güçlü modelin farklı uzman rolleriyle
+    // yürüttüğü bağımsız analiz görevleridir.
+    const builtInAgents = [
+      { id: -1, name: "IPON Araştırmacı", role: "Araştırma ve kapsam", instructions: "Sorunun kapsamını aç, gerekli bilgileri ve eksik varsayımları belirle. Bilinmeyenleri açıkça işaretle." },
+      { id: -2, name: "IPON Mantık", role: "Mantıksal akıl yürütme", instructions: "Çözümü adım adım denetle, çıkarım hatalarını ve tutarsızlıkları bul." },
+      { id: -3, name: "IPON Bilim", role: "Bilimsel doğruluk", instructions: "Bilimsel ve teknik iddiaları değerlendir; kanıtlanmamış iddiaları kesin gerçek gibi sunma." },
+      { id: -4, name: "IPON Yaratıcı", role: "Yaratıcı fikir üretimi", instructions: "Alışılmışın dışında ama uygulanabilir alternatifler üret." },
+      { id: -5, name: "IPON Eleştirmen", role: "Hata bulma ve karşı görüş", instructions: "Önerilerdeki zayıf noktaları, riskleri ve başarısızlık ihtimallerini ara." },
+      { id: -6, name: "IPON Mühendis", role: "Teknik uygulanabilirlik", instructions: "Çözümün gerçek dünyada nasıl uygulanacağını, gereken kaynakları ve teknik kısıtları incele." },
+      { id: -7, name: "IPON Öğretmen", role: "Açıklık ve anlaşılabilirlik", instructions: "Sonucun açık, doğru, düzenli ve kullanıcının anlayabileceği şekilde olmasını değerlendir." },
+      { id: -8, name: "IPON Kalite Denetçisi", role: "Tutarlılık ve kalite kontrolü", instructions: "Eksik noktaları, çelişkileri ve doğrulanması gereken bilgileri tespit et." }
+    ];
+    const agents = agentResult.rows.slice(0, 8);
+    for (const builtIn of builtInAgents) {
+      if (agents.length >= 8) break;
+      agents.push(builtIn);
     }
 
     const taskInsert = await pool.query(
@@ -1904,33 +1916,32 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
       }));
     }
 
-    const agentReports = [];
-    for (const assignment of assignments) {
-      const { agent, subtask } = assignment;
+    // Uzmanlar birbirinden bağımsız çalışır; sonuçlar geldikten sonra ortak incelemeye alınır.
+    const agentReports = await Promise.all(assignments.map(async ({ agent, subtask }) => {
       const report = await groqChat([
         {
           role: "system",
-          content: `Sen IPON SWARM içindeki ${agent.name} adlı uzman ajansın. Uzmanlığın: ${agent.role}. Ek talimatların: ${agent.instructions || "Görevi dikkatlice analiz et ve uygulanabilir öneriler üret."}. Sana atanan alt görevi tamamla. Ana görevin bağlamını koru. Bilmediğin bilgiyi uydurma; tehlikeli veya yaşa uygun olmayan istekleri güvenli biçimde ele al. Türkçe, açık ve uygulanabilir yanıt ver.`
+          content: `Sen IPON SWARM ∞ içindeki ${agent.name} adlı uzman ajansın. Uzmanlığın: ${agent.role}. Ek talimatların: ${agent.instructions || "Görevi dikkatlice analiz et ve uygulanabilir öneriler üret."}. Yalnızca kendi uzmanlık açından derin analiz yap. Ana görevin bağlamını koru. Bilmediğin bilgiyi uydurma; belirsizlikleri belirt. Tehlikeli veya yaşa uygun olmayan istekleri güvenli biçimde ele al. Türkçe, açık ve uygulanabilir yanıt ver.`
         },
         {
           role: "user",
           content: `ANA GÖREV: ${prompt}\n\nSANA DEVREDİLEN ALT GÖREV: ${subtask}`
         }
       ], { maxTokens: 750, temperature: 0.35 });
-      agentReports.push({
+      return {
         agentId: agent.id,
         agentName: agent.name,
         role: agent.role,
         subtask,
         report
-      });
-    }
+      };
+    }));
 
     // Çapraz inceleme: ajan raporları tek bir inceleme turunda karşılaştırılır.
     const reviewText = await groqChat([
       {
         role: "system",
-        content: "Sen IPON SWARM kalite denetçisisin. Ajan raporlarını birbirleriyle karşılaştır. Eksik kalan noktaları, çelişkileri ve güçlü önerileri belirt. Her eleştiriyi ilgili ajan adıyla ilişkilendir. Yeni bilgi uydurma. Türkçe ve kısa yaz."
+        content: "Sen IPON SWARM ∞ bağımsız kalite hakemisin. Bütün uzman raporlarını karşılaştır. Aynı fikirde olanları, çelişkileri, kanıtı zayıf iddiaları ve gözden kaçan noktaları ayır. Gerekirse uzmanların hatalı sonuçlarına açıkça itiraz et. Yeni bilgi uydurma. Son sentez için net bir değerlendirme hazırla. Türkçe yaz."
       },
       {
         role: "user",
@@ -1941,7 +1952,7 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
     const synthesis = await groqChat([
       {
         role: "system",
-        content: "Sen IPON OMNIVERSE BRAIN koordinatörüsün. Ajanların alt görev sonuçlarını ve çapraz incelemeyi birleştir. Önce net sonucu ver, sonra uygulanabilir adımları yaz. Çelişkileri ve belirsizlikleri açıkça belirt. Ajanların yapmadığı işlemleri yapılmış gibi gösterme. Türkçe yanıtla."
+        content: "Sen IPON SWARM ∞ baş koordinatörüsün. Uzmanların raporlarını ve bağımsız hakem incelemesini sentezle. En güçlü ortak sonucu oluştur; çelişkileri gizleme, kanıtsız iddiaları gerçekmiş gibi sunma. Gereksiz tekrarları çıkar. Önce doğrudan cevabı, sonra gerekçeyi ve uygulanabilir adımları ver. Ajanların yapmadığı işlemleri yapılmış gibi gösterme. Türkçe yanıtla."
       },
       {
         role: "user",
