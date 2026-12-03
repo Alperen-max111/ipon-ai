@@ -1020,6 +1020,12 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
   <h2>⚡ 10 ana sistem</h2>
   <div id="omniverseSystems" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px"></div>
   <hr style="margin:22px 0">
+  <hr style="margin:22px 0">
+  <h2>🧠 BRAIN + 🤖 SWARM — Canlı çoklu ajan</h2>
+  <p>Görevini yaz. IPON, en fazla 3 aktif uzman ajanından ayrı rapor alıp sonuçları birleştirir.</p>
+  <textarea id="omniverseBrainPrompt" maxlength="5000" placeholder="Örn: Bana basit bir oyun fikri ve geliştirme planı hazırla..."></textarea>
+  <button id="omniverseBrainRun">🚀 BRAIN görevini çalıştır</button>
+  <div id="omniverseBrainResult" style="white-space:pre-wrap;padding:14px;margin-top:12px;border:1px solid #276c70;border-radius:12px">Henüz görev çalıştırılmadı.</div>
   <h2>🧠 Görev merkezi</h2>
   <input id="omniverseTaskTitle" maxlength="200" placeholder="Yeni görev başlığı">
   <textarea id="omniverseTaskDescription" maxlength="4000" placeholder="Görev açıklaması"></textarea>
@@ -3997,6 +4003,31 @@ document.getElementById("omniverseBack").addEventListener("click", () => {
   document.getElementById("omniversePanel").style.display = "none";
   document.getElementById("mainHeader").style.display = "";
   document.getElementById("chatView").style.display = "";
+});
+
+document.getElementById("omniverseBrainRun").addEventListener("click", async () => {
+  const prompt = document.getElementById("omniverseBrainPrompt");
+  const output = document.getElementById("omniverseBrainResult");
+  const button = document.getElementById("omniverseBrainRun");
+  if (!prompt.value.trim()) return alert("BRAIN için bir görev yaz.");
+  button.disabled = true;
+  output.textContent = "🧠 BRAIN görevi planlıyor...\n🤖 Aktif ajanlar sırayla çalışıyor. Bu işlem biraz sürebilir.";
+  try {
+    const result = await request("/api/omniverse/brain/run", {
+      method: "POST",
+      body: JSON.stringify({ prompt: prompt.value.trim() })
+    });
+    output.textContent =
+      "✅ Görev tamamlandı\n" +
+      "Kullanılan ajan: " + result.agentCount + "\n" +
+      result.agents.map(agent => "• " + agent.agentName + " — " + agent.role).join("\n") +
+      "\n\n" + result.result;
+    await loadOmniversePanel();
+  } catch (error) {
+    output.textContent = "⚠️ " + error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.getElementById("omniverseAddTask").addEventListener("click", async () => {
