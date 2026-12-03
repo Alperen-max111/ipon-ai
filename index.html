@@ -875,6 +875,11 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
  style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7c3aed,#2563eb)">
  🎨 IPON VISUAL STUDIO
 </button>
+
+<button id="projectForgeButton" type="button"
+ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#0f766e,#2563eb)">
+ 🏗️ IPON PROJECT FORGE
+</button>
  <div id="chatList"></div>
 <div class="sidebar-user">
   <div id="usernameLabel"></div>
@@ -1071,6 +1076,49 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
   <button id="omniverseRefresh">🔄 Yenile</button>
   <button id="omniverseBack" style="background:#46516a">💬 Sohbete dön</button>
 </section>
+<section class="panel" id="projectForgePanel" style="display:none;width:100%;padding:20px">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <div><h1 style="font-size:30px;color:#5eead4;margin:0">🏗️ IPON PROJECT FORGE</h1>
+  <p style="color:#aab8d0">Fikirlerini gerçek proje planlarına dönüştür. Oluştur, düzenle, takip et ve geliştir.</p></div>
+  <button id="projectForgeExport" type="button" style="background:#2563eb">⬇️ Projeleri dışa aktar</button>
+ </div>
+ <div id="projectForgeStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0"></div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+  <div style="padding:16px;border:1px solid #315d67;border-radius:16px;background:#10212a">
+   <h2 style="margin-top:0">✨ Yeni proje oluştur</h2>
+   <input id="projectForgeTitle" maxlength="100" placeholder="Proje adı (örn. Yeni oyun fikrim)">
+   <select id="projectForgeType">
+    <option value="Uygulama">📱 Uygulama</option><option value="Web sitesi">🌐 Web sitesi</option>
+    <option value="Oyun">🎮 Oyun</option><option value="Yapay zekâ">🤖 Yapay zekâ</option>
+    <option value="Okul projesi">📚 Okul projesi</option><option value="Diğer">🧩 Diğer</option>
+   </select>
+   <textarea id="projectForgeDescription" maxlength="3000" placeholder="Projenin amacı ve fikrin..."></textarea>
+   <button id="projectForgeCreate" type="button" style="background:linear-gradient(135deg,#0f766e,#2563eb)">🚀 Projeyi oluştur</button>
+   <p style="font-size:12px;color:#9fb2c6">Kayıtlar bu tarayıcıda saklanır.</p>
+  </div>
+  <div style="padding:16px;border:1px solid #315d67;border-radius:16px;background:#10212a">
+   <h2 style="margin-top:0">⚡ Hazır başlangıç paketleri</h2>
+   <p style="color:#aab8d0">Tek tıkla örnek proje ve görev listesi oluştur.</p>
+   <div id="projectForgeTemplates" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
+    <button type="button" data-template="game">🎮 Oyun yapımı</button>
+    <button type="button" data-template="website">🌐 Web sitesi</button>
+    <button type="button" data-template="ai">🤖 Yapay zekâ</button>
+    <button type="button" data-template="school">📚 Okul projesi</button>
+   </div>
+  </div>
+ </div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:24px">
+  <h2 style="margin:0">📂 Proje merkezim</h2>
+  <input id="projectForgeSearch" type="search" placeholder="Projelerinde ara..." style="max-width:280px">
+ </div>
+ <div id="projectForgeList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px"></div>
+ <section id="projectForgeDetail" style="display:none;margin-top:20px;padding:18px;border:1px solid #315d67;border-radius:16px;background:#101d2a">
+  <button id="projectForgeDetailBack" type="button" style="background:#475569">← Projelere dön</button>
+  <div id="projectForgeDetailContent" style="margin-top:14px"></div>
+ </section>
+ <button id="projectForgeBack" type="button" style="margin-top:22px;background:#46516a">💬 Sohbete dön</button>
+</section>
+
 <section class="panel" id="classHomeworkPanel" style="display:none">
   <h2>📚 SINIF ÖDEV PANOSU</h2>
   <p>Sınıftaki herkesin paylaştığı ödevler burada!</p>
@@ -4305,6 +4353,156 @@ function initFeatureCatalog() {
   search.addEventListener("input", renderFeatureCatalog);
   renderFeatureCatalog();
 }
+
+// ==========================================
+// IPON PROJECT FORGE — TARAYICI İÇİ PROJE MERKEZİ
+// ==========================================
+(() => {
+  const $p = id => document.getElementById(id);
+  const storageKey = () => "ipon_project_forge_v1_" + String(userInfo?.username || "guest").toLowerCase();
+  let projects = [];
+  let activeProjectId = null;
+
+  const templates = {
+    game: {title:"Yeni Oyun Projesi",type:"Oyun",description:"Kendi oyunumun fikri ve hedefleri.",tasks:["Oyun fikrini ve türünü belirle","Karakterleri ve dünyayı tasarla","Temel oynanışı planla","İlk prototipi oluştur","Test et ve geliştir"]},
+    website: {title:"Yeni Web Sitesi",type:"Web sitesi",description:"Yeni bir web sitesi tasarlayıp yayınlama planı.",tasks:["Amaç ve hedef kitleyi belirle","Sayfa taslağını çiz","HTML ve CSS arayüzünü oluştur","Mobil görünümü düzenle","Test ve yayın hazırlığı yap"]},
+    ai: {title:"Yeni Yapay Zekâ Projesi",type:"Yapay zekâ",description:"Yapay zekâ destekli bir ürün geliştirme planı.",tasks:["Problemi ve çözümü tanımla","Model ve araçları araştır","İlk çalışan sürümü hazırla","Güvenlik ve hata testleri yap","Geri bildirimle iyileştir"]},
+    school: {title:"Yeni Okul Projesi",type:"Okul projesi",description:"Araştırma, hazırlık ve sunum planı.",tasks:["Konuyu ve amacı belirle","Güvenilir kaynakları bul","Notları ve taslağı hazırla","Sunum veya ürünü oluştur","Son kontrolü yap"]}
+  };
+
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(storageKey()) || "[]");
+      projects = Array.isArray(data) ? data.filter(p => p && typeof p.id === "string") : [];
+    } catch { projects = []; }
+  }
+  function save() {
+    try { localStorage.setItem(storageKey(), JSON.stringify(projects)); }
+    catch { alert("Tarayıcı depolama alanı dolu olabilir. Projeleri dışa aktararak yedekle."); }
+    render();
+  }
+  function makeId() { return "pf_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+  function safeText(tag, value) {
+    const el = document.createElement(tag);
+    el.textContent = String(value ?? "");
+    return el;
+  }
+  function stat(label, value, color) {
+    const box = document.createElement("div");
+    box.style.cssText = "padding:14px;border:1px solid #315d67;border-radius:13px;background:#10212a";
+    const small = safeText("div",label); small.style.cssText="font-size:12px;color:#aab8d0";
+    const strong = safeText("strong",value); strong.style.cssText="display:block;font-size:25px;color:"+color;
+    box.append(small,strong); return box;
+  }
+  function progressOf(project) {
+    const tasks = Array.isArray(project.tasks) ? project.tasks : [];
+    return tasks.length ? Math.round(tasks.filter(t=>t.done).length/tasks.length*100) : 0;
+  }
+  function render() {
+    if (!$p("projectForgeList")) return;
+    const totalTasks = projects.reduce((n,p)=>n+(p.tasks||[]).length,0);
+    const doneTasks = projects.reduce((n,p)=>n+(p.tasks||[]).filter(t=>t.done).length,0);
+    $p("projectForgeStats").replaceChildren(
+      stat("TOPLAM PROJE",projects.length,"#5eead4"),
+      stat("TOPLAM GÖREV",totalTasks,"#93c5fd"),
+      stat("TAMAMLANAN",doneTasks,"#86efac"),
+      stat("GENEL İLERLEME",totalTasks?Math.round(doneTasks/totalTasks*100)+"%":"0%","#fcd34d")
+    );
+    const grid=$p("projectForgeList"); grid.replaceChildren();
+    const query=($p("projectForgeSearch").value||"").trim().toLocaleLowerCase("tr-TR");
+    const visible=projects.filter(p=>(p.title+" "+p.type+" "+p.description).toLocaleLowerCase("tr-TR").includes(query));
+    if (!visible.length) {
+      const empty=safeText("p",projects.length?"Aramana uygun proje bulunamadı.":"Henüz projen yok. İlk projenı oluştur veya hazır başlangıç paketlerinden birini seç.");
+      empty.style.cssText="color:#aab8d0;padding:18px;border:1px dashed #456;border-radius:14px";
+      grid.append(empty); return;
+    }
+    visible.slice().reverse().forEach(project=>{
+      const card=document.createElement("article");
+      card.style.cssText="padding:16px;border:1px solid #315d67;border-radius:15px;background:#10212a;display:flex;flex-direction:column;gap:9px";
+      const heading=safeText("h3",project.title); heading.style.margin="0";
+      const meta=safeText("small",(project.type||"Diğer")+" • "+(project.tasks||[]).length+" görev"); meta.style.color="#9fb2c6";
+      const desc=safeText("p",project.description||"Açıklama eklenmedi."); desc.style.cssText="color:#b9c7d8;white-space:pre-wrap";
+      const pct=progressOf(project);
+      const bar=document.createElement("div"); bar.style.cssText="height:9px;background:#26364a;border-radius:9px;overflow:hidden";
+      const fill=document.createElement("div"); fill.style.cssText="height:100%;width:"+pct+"%;background:linear-gradient(90deg,#0d9488,#60a5fa);border-radius:9px"; bar.append(fill);
+      const label=safeText("small","İlerleme: "+pct+"%"); label.style.color="#5eead4";
+      const open=document.createElement("button"); open.type="button"; open.textContent="📌 Projeyi aç"; open.onclick=()=>openProject(project.id);
+      card.append(heading,meta,desc,bar,label,open); grid.append(card);
+    });
+  }
+  function createProject(data) {
+    const project={id:makeId(),title:data.title,type:data.type,description:data.description||"",createdAt:new Date().toISOString(),tasks:(data.tasks||[]).map(title=>({id:makeId(),title,done:false})),notes:""};
+    projects.push(project); save(); openProject(project.id);
+  }
+  function openProject(id) {
+    const p=projects.find(x=>x.id===id); if(!p)return;
+    activeProjectId=id; $p("projectForgeDetail").style.display="block";
+    $p("projectForgeList").style.display="none"; $p("projectForgeSearch").style.display="none";
+    renderDetail();
+  }
+  function renderDetail() {
+    const p=projects.find(x=>x.id===activeProjectId); if(!p)return;
+    const root=$p("projectForgeDetailContent"); root.replaceChildren();
+    const title=safeText("h2","🚀 "+p.title); title.style.color="#5eead4";
+    const desc=safeText("p",p.description); desc.style.whiteSpace="pre-wrap";
+    const progress=safeText("p","Tamamlanma: "+progressOf(p)+"%"); progress.style.color="#5eead4";
+    const taskTitle=safeText("h3","✅ Görev panosu");
+    const taskInput=document.createElement("input"); taskInput.maxLength=180; taskInput.placeholder="Yeni görev ekle...";
+    const add=document.createElement("button"); add.type="button"; add.textContent="➕ Görev ekle";
+    const addTask=()=>{const v=taskInput.value.trim();if(!v)return;p.tasks.push({id:makeId(),title:v,done:false});save();renderDetail();};
+    add.onclick=addTask; taskInput.addEventListener("keydown",e=>{if(e.key==="Enter")addTask();});
+    const taskList=document.createElement("div"); taskList.style.cssText="display:grid;gap:8px;margin:12px 0";
+    (p.tasks||[]).forEach(task=>{
+      const row=document.createElement("div"); row.style.cssText="display:flex;align-items:center;gap:9px;padding:10px;border:1px solid #34465a;border-radius:10px";
+      const check=document.createElement("input"); check.type="checkbox"; check.checked=!!task.done; check.addEventListener("change",()=>{task.done=check.checked;save();renderDetail();});
+      const textEl=safeText("span",task.title); textEl.style.cssText="flex:1;"+(task.done?"text-decoration:line-through;opacity:.6":"");
+      const del=document.createElement("button"); del.type="button"; del.textContent="Sil"; del.style.cssText="background:#7f1d1d;padding:6px 10px"; del.onclick=()=>{p.tasks=p.tasks.filter(t=>t.id!==task.id);save();renderDetail();};
+      row.append(check,textEl,del); taskList.append(row);
+    });
+    const notesTitle=safeText("h3","📝 Proje notları");
+    const notes=document.createElement("textarea"); notes.maxLength=12000; notes.value=p.notes||""; notes.placeholder="Fikirler, bağlantılar ve önemli notlar...";
+    const saveNotes=document.createElement("button"); saveNotes.type="button"; saveNotes.textContent="💾 Notları kaydet"; saveNotes.onclick=()=>{p.notes=notes.value;save();saveNotes.textContent="✓ Kaydedildi";};
+    const ai=document.createElement("button"); ai.type="button"; ai.textContent="🧠 IPON ile bu projeyi geliştir"; ai.style.background="linear-gradient(135deg,#0f766e,#2563eb)";
+    ai.onclick=()=>sendToChat("Bu projem üzerinde benimle çalış. Proje adı: "+p.title+". Tür: "+p.type+". Açıklama: "+p.description+". Görevler: "+p.tasks.map(t=>(t.done?"[Tamamlandı] ":"[Bekliyor] ")+t.title).join("; ")+". Notlar: "+(p.notes||"Yok")+". Önce en mantıklı sonraki adımı öner, sonra birlikte ilerleyelim.");
+    const remove=document.createElement("button"); remove.type="button"; remove.textContent="🗑️ Projeyi sil"; remove.style.background="#7f1d1d"; remove.onclick=()=>{if(confirm("Bu projeyi ve görevlerini silmek istediğine emin misin?")){projects=projects.filter(x=>x.id!==p.id);activeProjectId=null;save();closeDetail();}};
+    root.append(title,desc,progress,taskTitle,taskInput,add,taskList,notesTitle,notes,saveNotes,ai,remove);
+  }
+  function closeDetail() {
+    activeProjectId=null; $p("projectForgeDetail").style.display="none";
+    $p("projectForgeList").style.display="grid"; $p("projectForgeSearch").style.display=""; render();
+  }
+  function sendToChat(prompt) {
+    const message=$p("message"); const panel=$p("projectForgePanel");
+    panel.style.display="none"; $p("mainHeader").style.display=""; $p("chatView").style.display="";
+    if(message){message.value=prompt;message.focus();const form=$p("chatForm");if(form){if(form.requestSubmit)form.requestSubmit();else form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));}}
+  }
+  function openPanel() {
+    ["mainHeader","chatView","infinityPanel","infinityDetailPanel","omniversePanel","classHomeworkPanel","visualStudioPanel"].forEach(id=>{const el=$p(id);if(el)el.style.display="none";});
+    $p("projectForgePanel").style.display="block"; closeDetail(); render();
+  }
+  function init() {
+    load();
+    $p("projectForgeButton")?.addEventListener("click",openPanel);
+    $p("projectForgeCreate")?.addEventListener("click",()=>{
+      const title=$p("projectForgeTitle").value.trim();
+      if(!title){alert("Önce proje adına bir isim yaz.");return;}
+      createProject({title,type:$p("projectForgeType").value,description:$p("projectForgeDescription").value.trim()});
+      $p("projectForgeTitle").value="";$p("projectForgeDescription").value="";
+    });
+    $p("projectForgeTemplates")?.addEventListener("click",e=>{
+      const key=e.target.closest("button")?.dataset.template;const t=templates[key];if(t)createProject(t);
+    });
+    $p("projectForgeSearch")?.addEventListener("input",render);
+    $p("projectForgeDetailBack")?.addEventListener("click",closeDetail);
+    $p("projectForgeBack")?.addEventListener("click",()=>{$p("projectForgePanel").style.display="none";$p("mainHeader").style.display="";$p("chatView").style.display="";});
+    $p("projectForgeExport")?.addEventListener("click",()=>{
+      const blob=new Blob([JSON.stringify({app:"IPON PROJECT FORGE",version:1,exportedAt:new Date().toISOString(),projects},null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="ipon-projelerim.json";a.click();URL.revokeObjectURL(url);
+    });
+    render();
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
+})();
 
 // BAŞLAT
 initFeatureCatalog();
