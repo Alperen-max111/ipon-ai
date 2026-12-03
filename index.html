@@ -900,23 +900,35 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
 <header id="mainHeader">
  <h1>IPON AI</h1>
  <p class="subtitle">İSİM ABLAMDAN İLHAMLA</p>
- <button class="admin-btn" id="adminLoginBtn">👥 Arkadaşlarımın Sohbetlerine Gir</button>
+ <button class="admin-btn" id="adminLoginBtn">👥 HOST Girişi</button>
+ <button class="admin-btn" id="developerLoginBtn" style="background:#7651c9">👑 Geliştirici Olarak Tanın</button>
 </header>
 
 <section class="panel" id="adminLogin">
- <h2>🔐 ALPEREN GÖKÇEK — GELİŞTİRİCİ GİRİŞİ</h2>
- <input id="adminPassword" type="password" placeholder="Geliştirici şifresi">
- <button id="loginButton">GELİŞTİRİCİ OLARAK GİRİŞ YAP</button>
+ <h2>🔐 HOST GİRİŞİ</h2>
+ <p>Yönetim paneline erişmek için HOST şifreni gir.</p>
+ <input id="adminPassword" type="password" placeholder="HOST şifresi">
+ <button id="loginButton">HOST OLARAK GİRİŞ YAP</button>
  <button id="cancelLogin" style="background:#46516a">GERİ DÖN</button>
  <p id="adminError"></p>
 </section>
 
+<section class="panel" id="developerLogin">
+ <h2>👑 GELİŞTİRİCİ KİMLİĞİ</h2>
+ <p>Bu doğrulama yalnızca IPON AI'nin seni Alperen Gökçek olarak tanımasını sağlar. HOST yönetim panelini açmaz.</p>
+ <input id="developerPassword" type="password" placeholder="Geliştirici şifresi">
+ <button id="developerLoginSubmit" style="background:#7651c9">👑 GELİŞTİRİCİ OLARAK TANIN</button>
+ <button id="developerCancel" style="background:#46516a">GERİ DÖN</button>
+ <p id="developerError"></p>
+ <p id="developerStatus"></p>
+</section>
+
 <section class="panel" id="adminPanel">
- <h2 class="host-title">👑 IPON AI GELİŞTİRİCİ PANELİ</h2>
- <h3>Hoş geldin Alperen Gökçek! 👑</h3>
- <p id="adminStatus">HOST yetkisi aktif!</p>
+ <h2 class="host-title">🔐 IPON AI HOST YÖNETİM PANELİ</h2>
+ <h3>HOST oturumu aktif</h3>
+ <p id="adminStatus">HOST yönetim yetkisi aktif.</p>
  <hr>
- <p>Yetki: DOĞRULANMIŞ GELİŞTİRİCİ / ADMIN</p>
+ <p>Yetki: HOST / ADMIN</p>
  <p>Proje: IPON AI</p>
  <p>Durum: Aktif</p>
 
@@ -1239,6 +1251,7 @@ try{
 }
 
 let adminToken=localStorage.getItem("ipon_admin_token")||"";
+let developerToken=localStorage.getItem("ipon_developer_token")||"";
 let currentChat=null;
 let chats={};
 let mode="good";
@@ -1580,6 +1593,7 @@ async function request(path,options={}){
 
  if(userToken)headers.Authorization="Bearer "+userToken;
  if(adminToken)headers["X-Admin-Token"]=adminToken;
+ if(developerToken)headers["X-Developer-Token"]=developerToken;
 
  const response=await fetch(API+path,{...options,headers});
  let data={};
@@ -2111,7 +2125,20 @@ function showAdminLogin(){
  $("mainHeader").classList.add("hidden");
  $("chatView").classList.add("hidden");
  $("adminPanel").style.display="none";
+ $("developerLogin").style.display="none";
  $("adminLogin").style.display="block";
+}
+
+function showDeveloperLogin(){
+ $("mainHeader").classList.add("hidden");
+ $("chatView").classList.add("hidden");
+ $("adminPanel").style.display="none";
+ $("adminLogin").style.display="none";
+ $("developerLogin").style.display="block";
+ $("developerError").textContent="";
+ $("developerStatus").textContent=developerToken
+  ? "Bu tarayıcıda geliştirici kimliği zaten doğrulanmış."
+  : "";
 }
 
 function showAdminPanel(){
@@ -2123,13 +2150,40 @@ function showAdminPanel(){
 
 function hideAdmin(){
  $("adminLogin").style.display="none";
+ $("developerLogin").style.display="none";
  $("adminPanel").style.display="none";
  $("mainHeader").classList.remove("hidden");
  $("chatView").classList.remove("hidden");
 }
 
 $("adminLoginBtn").onclick=showAdminLogin;
+$("developerLoginBtn").onclick=showDeveloperLogin;
 $("cancelLogin").onclick=hideAdmin;
+$("developerCancel").onclick=hideAdmin;
+
+$("developerLoginSubmit").onclick=async()=>{
+ const password=$("developerPassword").value;
+ if(!password){
+  $("developerError").textContent="Geliştirici şifresini gir.";
+  return;
+ }
+ try{
+  const response=await fetch(API+"/api/developer/login",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({password})
+  });
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||"Doğrulama başarısız.");
+  developerToken=result.token;
+  localStorage.setItem("ipon_developer_token",developerToken);
+  $("developerPassword").value="";
+  $("developerStatus").textContent="✅ Alperen Gökçek olarak doğrulandın. HOST paneli açılmadı.";
+  hideAdmin();
+ }catch(err){
+  $("developerError").textContent=err.message;
+ }
+};
 
 $("backToChat").onclick=()=>{
  if(hostViewingSession){
@@ -2190,6 +2244,11 @@ $("logoutButton").onclick=()=>{
 };
 
 $("saveMemory").onclick=()=>{
+ if(!adminToken){
+  alert("Bu işlem için HOST oturumu gerekli.");
+  return;
+ }
+
  localStorage.setItem("ipon_host_memory",$("hostMemory").value);
  alert("HOST bilgileri bu tarayıcıya kaydedildi.");
 };
