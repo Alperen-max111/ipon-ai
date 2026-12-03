@@ -4204,14 +4204,14 @@ document.getElementById("omniverseBrainRun").addEventListener("click", async () 
   const button = document.getElementById("omniverseBrainRun");
   if (!prompt.value.trim()) return alert("BRAIN için bir görev yaz.");
   button.disabled = true;
-  output.textContent = "🧠 BRAIN görevi planlıyor...\n🤖 Aktif ajanlar sırayla çalışıyor. Bu işlem biraz sürebilir.";
+  output.textContent = "🧠 SWARM ∞ görevi planlıyor...\n🤖 8 uzman ajan paralel çalışacak. Ardından çapraz hakem ve baş koordinatör sonuçları birleştirecek.";
   try {
     const result = await request("/api/omniverse/brain/run", {
       method: "POST",
       body: JSON.stringify({ prompt: prompt.value.trim() })
     });
     output.textContent =
-      "✅ Görev tamamlandı — BRAIN + SWARM 2.0\n" +
+      "✅ Görev tamamlandı — IPON SWARM ∞\n" +
       "Alt görevlere ayrılan ajan sayısı: " + result.agentCount + "\n\n" +
       "📌 GÖREV DAĞITIMI\n" +
       result.agents.map((agent, index) =>
