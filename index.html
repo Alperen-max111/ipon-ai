@@ -12,6 +12,8 @@
 <meta name="googlebot" content="index, follow">
 <meta name="application-name" content="IPON AI">
 <meta name="theme-color" content="#101522">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/ipon-icon.svg">
 <meta name="color-scheme" content="dark light">
 
 <link rel="canonical" href="https://ipon-ai-3.onrender.com/">
@@ -4506,6 +4508,13 @@ function initFeatureCatalog() {
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
+
+// IPON AI PWA — kurulabilir uygulama desteği
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/service-worker.js").catch(error => console.warn("IPON çevrimdışı kabuk kaydı:", error));
+  }, { once: true });
+}
 
 // BAŞLAT
 initFeatureCatalog();
