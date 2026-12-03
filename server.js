@@ -1564,8 +1564,6 @@ app.post("/api/omniverse/artifacts", requireUser, async (req, res) => {
   }
 });
 
-// OMNIVERSE BRAIN: görevleri kullanıcının aktif ajanlarıyla işler.
-const omniverseBrainCooldown = new Map();
 // OMNIVERSE BRAIN 2.0: planlama, alt görev dağıtımı, uzman çalışması ve çapraz inceleme.
 const omniverseBrainCooldown = new Map();
 app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
