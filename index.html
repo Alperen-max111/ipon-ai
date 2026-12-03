@@ -3475,7 +3475,12 @@ speakIPON = async function(text) {
         $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
       }
     };
-    audio.onerror = () => console.warn("ElevenLabs ses dosyası oynatılamadı.");
+    audio.onerror = () => {
+      console.warn("ElevenLabs ses dosyası oynatılamadı; tarayıcı sesi kullanılacak.");
+      cleanAudio();
+      // Oynatma başladıktan sonra da ses dosyası bozulursa yedek sese geç.
+      speakWithBrowser(spokenText);
+    };
 
     await audio.play();
     return;
