@@ -4029,6 +4029,8 @@ document.getElementById("infinityDetailBack").addEventListener("click", () => {
   document.getElementById("infinityPanel").style.display = "block";
 });
 document.getElementById("infinityButton").addEventListener("click", () => {
+  const projectForgePanel = document.getElementById("projectForgePanel");
+  if (projectForgePanel) projectForgePanel.style.display = "none";
   document.getElementById("mainHeader").style.display = "none";
   document.getElementById("chatView").style.display = "none";
   document.getElementById("classHomeworkPanel").style.display = "none";
@@ -4477,6 +4479,7 @@ function initFeatureCatalog() {
     if(message){message.value=prompt;message.focus();const form=$p("chatForm");if(form){if(form.requestSubmit)form.requestSubmit();else form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));}}
   }
   function openPanel() {
+    load(); // Oturum açıldıktan sonra doğru kullanıcıya ait yerel projeleri yükle.
     ["mainHeader","chatView","infinityPanel","infinityDetailPanel","omniversePanel","classHomeworkPanel","visualStudioPanel"].forEach(id=>{const el=$p(id);if(el)el.style.display="none";});
     $p("projectForgePanel").style.display="block"; closeDetail(); render();
   }
