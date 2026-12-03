@@ -4520,5 +4520,74 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 initFeatureCatalog();
 checkSession();
 </script>
+
+<script>
+// IPON AI — Android / masaüstü PWA yükleme düğmesi
+(() => {
+  let installPrompt = null;
+  const isStandalone = () =>
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "iponInstallButton";
+  button.textContent = "📲 IPON AI'yi yükle";
+  button.setAttribute("aria-label", "IPON AI uygulamasını cihaza yükle");
+  button.style.cssText = [
+    "position:fixed","right:16px","bottom:16px","z-index:100000",
+    "padding:13px 17px","border-radius:14px",
+    "background:linear-gradient(135deg,#8055ff,#5140c9)",
+    "color:white","font-weight:800","box-shadow:0 8px 28px #0008",
+    "border:1px solid #b7a2ff","display:none"
+  ].join(";");
+
+  function updateButton() {
+    button.style.display = isStandalone() ? "none" : "block";
+  }
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    installPrompt = event;
+    updateButton();
+  });
+
+  button.addEventListener("click", async () => {
+    if (isStandalone()) return;
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice.catch(() => null);
+      installPrompt = null;
+      updateButton();
+      return;
+    }
+
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    if (isAndroid) {
+      alert("IPON AI'yi yüklemek için Chrome menüsünü (⋮) aç. 'Uygulamayı yükle' veya 'Ana ekrana ekle' seçeneğine dokun. Seçenek görünmüyorsa sayfayı Chrome'da açıp biraz bekle.");
+    } else {
+      alert("Tarayıcının menüsünden 'Uygulamayı yükle' veya 'Sayfayı uygulama olarak yükle' seçeneğini kullanabilirsin.");
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    updateButton();
+    button.textContent = "✓ IPON AI yüklendi";
+    button.style.display = "block";
+    setTimeout(() => button.remove(), 2500);
+  });
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.appendChild(button);
+    updateButton();
+  }, { once: true });
+  if (document.readyState !== "loading") {
+    document.body.appendChild(button);
+    updateButton();
+  }
+})();
+</script>
+
 </body>
 </html>
