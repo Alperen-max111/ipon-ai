@@ -999,6 +999,17 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
   <h1 style="font-size:30px;color:#b99aff">🌌 IPON INFINITY</h1>
   <p>IPON AI Mega Evren Kontrol Merkezi</p>
 
+  <section id="featureCatalog" style="margin:26px 0;padding:20px;border:1px solid #55418a;border-radius:18px;background:linear-gradient(145deg,#171329,#101b30)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div><h2 style="margin:0;color:#c5a7ff;font-size:24px">🚀 IPON INFINITY • 180 ÖZELLİK MERKEZİ</h2><p style="margin:8px 0;color:#aeb8d0">Eğlence, üretim, eğitim, kişisel gelişim ve yönetim araçları tek menüde.</p></div>
+      <strong id="featureCatalogCount" style="color:#8ee8d5">180 özellik</strong>
+    </div>
+    <input id="featureCatalogSearch" type="search" placeholder="🔎 Özellik ara..." style="width:100%;padding:14px;margin:12px 0;border-radius:11px;background:#101522;color:white;border:1px solid #59458b">
+    <div id="featureCategoryChips" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 16px"></div>
+    <div id="featureCatalogGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div>
+    <p style="font-size:12px;color:#9ca8c4;margin-top:16px">Not: Menüdeki her özellik listelenir. “IPON'a sor” seçeneği ilgili görevi sohbete taşır; henüz ayrı arayüzü veya arka uç sistemi yapılmamış modüller otomatik olarak tamamlanmış sayılmaz.</p>
+  </section>
+
   <div id="infinityStatus">Sistemler yükleniyor...</div>
 
   <div id="infinityModules"
@@ -4117,7 +4128,99 @@ document.getElementById("omniverseSaveArtifact").addEventListener("click", async
   } catch (error) { alert("Kayıt yapılamadı: " + error.message); }
 });
 
+
+// ==========================================
+// IPON INFINITY — 180 ÖZELLİK MERKEZİ
+// ==========================================
+const iponFeatureCatalog = [{"category":"Kimlik ve Kişiselleştirme","name":"Hesap adına göre hitap"},{"category":"Kimlik ve Kişiselleştirme","name":"Kullanıcı tercih profili"},{"category":"Kimlik ve Kişiselleştirme","name":"İsteğe bağlı takma ad"},{"category":"Kimlik ve Kişiselleştirme","name":"Dil tercihi"},{"category":"Kimlik ve Kişiselleştirme","name":"Yanıt uzunluğu tercihi"},{"category":"Kimlik ve Kişiselleştirme","name":"Konuşma tonu tercihi"},{"category":"Kimlik ve Kişiselleştirme","name":"Kullanıcıya özel karşılama"},{"category":"Kimlik ve Kişiselleştirme","name":"Geliştirici kimliği rozeti"},{"category":"Kimlik ve Kişiselleştirme","name":"Oturum bilgisi özeti"},{"category":"Kimlik ve Kişiselleştirme","name":"Kişisel veri görüntüleme ve silme"},{"category":"Sohbet ve Hafıza","name":"Sohbeti sabitleme"},{"category":"Sohbet ve Hafıza","name":"Sohbet klasörleri"},{"category":"Sohbet ve Hafıza","name":"Sohbet arama"},{"category":"Sohbet ve Hafıza","name":"Sohbeti dışa aktarma"},{"category":"Sohbet ve Hafıza","name":"Sohbeti içe aktarma"},{"category":"Sohbet ve Hafıza","name":"Sohbet özeti oluşturma"},{"category":"Sohbet ve Hafıza","name":"Sohbetten görev çıkarma"},{"category":"Sohbet ve Hafıza","name":"Sohbet başlığı önerme"},{"category":"Sohbet ve Hafıza","name":"Geçici sohbet modu"},{"category":"Sohbet ve Hafıza","name":"Kullanıcı kontrollü uzun dönem hafıza"},{"category":"Üretkenlik","name":"Görev listesi"},{"category":"Üretkenlik","name":"Hatırlatıcılar"},{"category":"Üretkenlik","name":"Takvim planlayıcı"},{"category":"Üretkenlik","name":"Günlük plan"},{"category":"Üretkenlik","name":"Haftalık plan"},{"category":"Üretkenlik","name":"Pomodoro zamanlayıcı"},{"category":"Üretkenlik","name":"Not defteri"},{"category":"Üretkenlik","name":"Alışkanlık takipçisi"},{"category":"Üretkenlik","name":"Hedef takipçisi"},{"category":"Üretkenlik","name":"Dosya çalışma alanı"},{"category":"Eğitim","name":"Konu anlatım modu"},{"category":"Eğitim","name":"Adım adım matematik"},{"category":"Eğitim","name":"Soru üretici"},{"category":"Eğitim","name":"Akıllı test"},{"category":"Eğitim","name":"Yanlış cevap analizi"},{"category":"Eğitim","name":"Flashcard oluşturucu"},{"category":"Eğitim","name":"Aralıklı tekrar planı"},{"category":"Eğitim","name":"İngilizce kelime koçu"},{"category":"Eğitim","name":"Telaffuz çalışması"},{"category":"Eğitim","name":"Ödev kontrol listesi"},{"category":"Yaratıcılık ve Medya","name":"Hikâye oluşturucu"},{"category":"Yaratıcılık ve Medya","name":"Karakter tasarım notları"},{"category":"Yaratıcılık ve Medya","name":"Senaryo yazım yardımcısı"},{"category":"Yaratıcılık ve Medya","name":"Şiir oluşturucu"},{"category":"Yaratıcılık ve Medya","name":"Şarkı fikri üretici"},{"category":"Yaratıcılık ve Medya","name":"Müzik tarzı önerici"},{"category":"Yaratıcılık ve Medya","name":"Görsel istemi oluşturucu"},{"category":"Yaratıcılık ve Medya","name":"Sunum taslağı"},{"category":"Yaratıcılık ve Medya","name":"Poster metni oluşturucu"},{"category":"Yaratıcılık ve Medya","name":"Video senaryo planlayıcı"},{"category":"Kodlama ve Geliştirme","name":"Kod açıklayıcı"},{"category":"Kodlama ve Geliştirme","name":"Hata ayıklama yardımcısı"},{"category":"Kodlama ve Geliştirme","name":"Kod biçimlendirici"},{"category":"Kodlama ve Geliştirme","name":"Birim test taslağı"},{"category":"Kodlama ve Geliştirme","name":"API dokümantasyon yardımcısı"},{"category":"Kodlama ve Geliştirme","name":"Veritabanı şema açıklayıcı"},{"category":"Kodlama ve Geliştirme","name":"Git değişiklik özeti"},{"category":"Kodlama ve Geliştirme","name":"Sürüm notu oluşturucu"},{"category":"Kodlama ve Geliştirme","name":"Güvenli yapılandırma denetimi"},{"category":"Kodlama ve Geliştirme","name":"Performans kontrol listesi"},{"category":"IPON Platformu","name":"Modül mağazası"},{"category":"IPON Platformu","name":"Eklenti yönetimi"},{"category":"IPON Platformu","name":"Kullanıcı geri bildirim merkezi"},{"category":"IPON Platformu","name":"Hata bildirim formu"},{"category":"IPON Platformu","name":"Durum sayfası"},{"category":"IPON Platformu","name":"Sürüm geçmişi ekranı"},{"category":"IPON Platformu","name":"Özellik oylama sistemi"},{"category":"IPON Platformu","name":"Kullanıcı rehberi"},{"category":"IPON Platformu","name":"Erişilebilirlik ayarları"},{"category":"IPON Platformu","name":"Çoklu tema yöneticisi"},{"category":"Güvenlik ve Kontrol","name":"Oturum cihazları ekranı"},{"category":"Güvenlik ve Kontrol","name":"Tüm oturumlardan çıkış"},{"category":"Güvenlik ve Kontrol","name":"Giriş denemesi sınırı"},{"category":"Güvenlik ve Kontrol","name":"Güvenlik olay günlüğü"},{"category":"Güvenlik ve Kontrol","name":"Şifre değiştirme akışı"},{"category":"Güvenlik ve Kontrol","name":"İki aşamalı doğrulama hazırlığı"},{"category":"Güvenlik ve Kontrol","name":"Gizlilik izin merkezi"},{"category":"Güvenlik ve Kontrol","name":"Veri dışa aktarma kontrolü"},{"category":"Güvenlik ve Kontrol","name":"İçerik raporlama"},{"category":"Güvenlik ve Kontrol","name":"Yönetici işlem kaydı"},{"category":"Analiz ve Otomasyon","name":"Kullanım istatistikleri"},{"category":"Analiz ve Otomasyon","name":"Kişisel ilerleme grafikleri"},{"category":"Analiz ve Otomasyon","name":"Akıllı etiketleme"},{"category":"Analiz ve Otomasyon","name":"Tekrarlanan görev şablonları"},{"category":"Analiz ve Otomasyon","name":"Otomatik sohbet özeti"},{"category":"Analiz ve Otomasyon","name":"Dosya türü tanıma"},{"category":"Analiz ve Otomasyon","name":"Tablo veri analizi"},{"category":"Analiz ve Otomasyon","name":"CSV rapor üretimi"},{"category":"Analiz ve Otomasyon","name":"Planlı raporlar"},{"category":"Analiz ve Otomasyon","name":"Kişisel kontrol paneli"},{"category":"Eğlence ve Mini Oyunlar","name":"Günün bilmecesi"},{"category":"Eğlence ve Mini Oyunlar","name":"Kelime tahmin oyunu"},{"category":"Eğlence ve Mini Oyunlar","name":"Genel kültür bilgi yarışması"},{"category":"Eğlence ve Mini Oyunlar","name":"Çoktan seçmeli hızlı quiz"},{"category":"Eğlence ve Mini Oyunlar","name":"Doğru-yanlış meydan okuması"},{"category":"Eğlence ve Mini Oyunlar","name":"Emojiyle film veya kavram tahmini"},{"category":"Eğlence ve Mini Oyunlar","name":"Aklımdaki nesneyi bul oyunu"},{"category":"Eğlence ve Mini Oyunlar","name":"Hikâyeyi devam ettirme oyunu"},{"category":"Eğlence ve Mini Oyunlar","name":"Kelime zinciri"},{"category":"Eğlence ve Mini Oyunlar","name":"Hafıza kartları oyunu"},{"category":"Eğlence ve Mini Oyunlar","name":"Mantık bulmacaları"},{"category":"Eğlence ve Mini Oyunlar","name":"Sudoku yardımcısı ve üreticisi"},{"category":"Eğlence ve Mini Oyunlar","name":"Satranç hamlesi öğreticisi"},{"category":"Eğlence ve Mini Oyunlar","name":"Günlük mini görev"},{"category":"Eğlence ve Mini Oyunlar","name":"Arkadaşlarla puanlı quiz odası"},{"category":"Sosyal ve Topluluk","name":"Kullanıcı profili kartları"},{"category":"Sosyal ve Topluluk","name":"Avatar oluşturma ve seçme"},{"category":"Sosyal ve Topluluk","name":"Profil biyografisi"},{"category":"Sosyal ve Topluluk","name":"Takip edilen başarılar"},{"category":"Sosyal ve Topluluk","name":"Topluluk fikir panosu"},{"category":"Sosyal ve Topluluk","name":"Kullanıcıların paylaşabildiği güvenli ipucu alanı"},{"category":"Sosyal ve Topluluk","name":"Yorum ve tepki sistemi"},{"category":"Sosyal ve Topluluk","name":"Paylaşılabilir sohbet özeti"},{"category":"Sosyal ve Topluluk","name":"Topluluk anketleri"},{"category":"Sosyal ve Topluluk","name":"Kullanıcı öneri kutusu"},{"category":"XP, Seviye ve Başarılar","name":"XP kazanma görevleri"},{"category":"XP, Seviye ve Başarılar","name":"Seviye atlama ekranı"},{"category":"XP, Seviye ve Başarılar","name":"Rozet koleksiyonu"},{"category":"XP, Seviye ve Başarılar","name":"Günlük giriş serisi"},{"category":"XP, Seviye ve Başarılar","name":"Haftalık görev serisi"},{"category":"XP, Seviye ve Başarılar","name":"Gizli başarılar"},{"category":"XP, Seviye ve Başarılar","name":"Profil vitrininde rozet seçimi"},{"category":"XP, Seviye ve Başarılar","name":"Seviye ilerleme çubuğu"},{"category":"XP, Seviye ve Başarılar","name":"Kişisel rekorlar"},{"category":"XP, Seviye ve Başarılar","name":"Sezonluk etkinlik görevleri"},{"category":"Yapay Zekâ Laboratuvarı","name":"Birden fazla yanıt taslağını karşılaştırma"},{"category":"Yapay Zekâ Laboratuvarı","name":"Yanıtı farklı seviyelerde açıklama"},{"category":"Yapay Zekâ Laboratuvarı","name":"Cevabı adım adım iyileştirme"},{"category":"Yapay Zekâ Laboratuvarı","name":"Fikir üretim çarkı"},{"category":"Yapay Zekâ Laboratuvarı","name":"Rastgele proje fikri üretici"},{"category":"Yapay Zekâ Laboratuvarı","name":"Karar artı-eksi tablosu"},{"category":"Yapay Zekâ Laboratuvarı","name":"Rol tabanlı çalışma alanları"},{"category":"Yapay Zekâ Laboratuvarı","name":"Beyin fırtınası tahtası"},{"category":"Yapay Zekâ Laboratuvarı","name":"Uzun metni bölümlere ayırma"},{"category":"Yapay Zekâ Laboratuvarı","name":"Kaynak ve belirsizlik uyarıları"},{"category":"Görsel ve Tasarım Atölyesi","name":"Logo fikir asistanı"},{"category":"Görsel ve Tasarım Atölyesi","name":"Renk paleti üretici"},{"category":"Görsel ve Tasarım Atölyesi","name":"Uygulama arayüzü taslak yardımcısı"},{"category":"Görsel ve Tasarım Atölyesi","name":"Oyun karakteri konsept yardımcısı"},{"category":"Görsel ve Tasarım Atölyesi","name":"Oda dekorasyon fikirleri"},{"category":"Görsel ve Tasarım Atölyesi","name":"Afiş ve kapak tasarım fikirleri"},{"category":"Görsel ve Tasarım Atölyesi","name":"Görsel düzenleme yönergesi hazırlama"},{"category":"Görsel ve Tasarım Atölyesi","name":"Görselden metin çıkarma"},{"category":"Görsel ve Tasarım Atölyesi","name":"Görsel açıklama ve alt metin"},{"category":"Görsel ve Tasarım Atölyesi","name":"Tasarım kontrol listesi"},{"category":"Ses ve Video Stüdyosu","name":"Sesli sohbet konuşma geçmişi"},{"category":"Ses ve Video Stüdyosu","name":"Konuşma hızını ayarlama"},{"category":"Ses ve Video Stüdyosu","name":"Ses seçimi ve önizleme"},{"category":"Ses ve Video Stüdyosu","name":"Sesli yanıt altyazıları"},{"category":"Ses ve Video Stüdyosu","name":"Konuşmayı metne çevirme"},{"category":"Ses ve Video Stüdyosu","name":"Metni seslendirme kuyruğu"},{"category":"Ses ve Video Stüdyosu","name":"Podcast bölüm planı"},{"category":"Ses ve Video Stüdyosu","name":"Video sahne listesi"},{"category":"Ses ve Video Stüdyosu","name":"Otomatik altyazı taslağı"},{"category":"Ses ve Video Stüdyosu","name":"Kısa video fikir üretici"},{"category":"Geliştirici ve HOST Araçları","name":"HOST için sistem sağlık paneli"},{"category":"Geliştirici ve HOST Araçları","name":"API yanıt süresi ölçümü"},{"category":"Geliştirici ve HOST Araçları","name":"Hata kayıtlarında filtreleme"},{"category":"Geliştirici ve HOST Araçları","name":"Kullanıcı geri bildirimlerini etiketleme"},{"category":"Geliştirici ve HOST Araçları","name":"Bakım modu anahtarı"},{"category":"Geliştirici ve HOST Araçları","name":"Duyuru yayınlama paneli"},{"category":"Geliştirici ve HOST Araçları","name":"Özellik açma-kapama anahtarları"},{"category":"Geliştirici ve HOST Araçları","name":"Kademeli özellik dağıtımı"},{"category":"Geliştirici ve HOST Araçları","name":"Test kullanıcıları grubu"},{"category":"Geliştirici ve HOST Araçları","name":"Yedekleme durumu göstergesi"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Günlük öğrenme hedefi"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Kişiye göre tekrar önerisi"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Konu eksiklerini belirleme"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Mini ders kartları"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Okuma takipçisi"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Yazma pratiği koçu"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Sunum provası"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Sınav öncesi tekrar planı"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Hedefe göre beceri haritası"},{"category":"Öğrenme ve Kişisel Gelişim","name":"Haftalık gelişim özeti"},{"category":"Akıllı Araçlar ve Günlük Yaşam","name":"Birim dönüştürücü"},{"category":"Akıllı Araçlar ve Günlük Yaşam","name":"Zaman farkı hesaplayıcı"},{"category":"Akıllı Araçlar ve Günlük Yaşam","name":"Harcama planı taslağı"},{"category":"Akıllı Araçlar ve Günlük Yaşam","name":"Alışveriş karşılaştırma notları"},{"category":"Akıllı Araçlar ve Günlük Yaşam","name":"Günlük kişisel kontrol listesi"}];
+
+function initFeatureCatalog() {
+  const grid = document.getElementById("featureCatalogGrid");
+  const search = document.getElementById("featureCatalogSearch");
+  const chips = document.getElementById("featureCategoryChips");
+  const count = document.getElementById("featureCatalogCount");
+  if (!grid || !search || !chips || !count) return;
+
+  let selectedCategory = "Tümü";
+  const categories = ["Tümü", ...new Set(iponFeatureCatalog.map(item => item.category))];
+  chips.replaceChildren();
+
+  categories.forEach(category => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = category === "Tümü" ? "🌌 Tümü" : category;
+    chip.style.cssText = "padding:9px 12px;border-radius:20px;background:" + (category === selectedCategory ? "#7048c7" : "#29314a") + ";font-size:12px";
+    chip.addEventListener("click", () => {
+      selectedCategory = category;
+      renderFeatureCatalog();
+    });
+    chips.appendChild(chip);
+  });
+
+  function renderFeatureCatalog() {
+    const query = search.value.trim().toLocaleLowerCase("tr");
+    const filtered = iponFeatureCatalog.filter(item =>
+      (selectedCategory === "Tümü" || item.category === selectedCategory) &&
+      (item.name.toLocaleLowerCase("tr").includes(query) || item.category.toLocaleLowerCase("tr").includes(query))
+    );
+    count.textContent = filtered.length + " / 180 özellik";
+    grid.replaceChildren();
+
+    [...chips.children].forEach((chip, index) => {
+      const active = categories[index] === selectedCategory;
+      chip.style.background = active ? "#7048c7" : "#29314a";
+    });
+
+    if (!filtered.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "Aramana uygun özellik bulunamadı.";
+      grid.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach(item => {
+      const card = document.createElement("article");
+      card.style.cssText = "padding:15px;border:1px solid #3c4164;border-radius:13px;background:#171f33;display:flex;flex-direction:column;gap:9px;min-height:142px";
+      const categoryLabel = document.createElement("small");
+      categoryLabel.textContent = item.category;
+      categoryLabel.style.cssText = "color:#a99aff;font-weight:bold";
+      const title = document.createElement("strong");
+      title.textContent = item.name;
+      title.style.cssText = "font-size:15px;line-height:1.4";
+      const note = document.createElement("small");
+      note.textContent = "IPON AI sohbetinde kullan";
+      note.style.color = "#9ca8c4";
+      const launch = document.createElement("button");
+      launch.type = "button";
+      launch.textContent = "💬 IPON'a sor";
+      launch.style.cssText = "margin-top:auto;background:linear-gradient(135deg,#7048c7,#315fd0)";
+      launch.addEventListener("click", () => {
+        const message = document.getElementById("message");
+        const panel = document.getElementById("infinityPanel");
+        const detail = document.getElementById("infinityDetailPanel");
+        const mainHeader = document.getElementById("mainHeader");
+        const chatView = document.getElementById("chatView");
+        if (panel) panel.style.display = "none";
+        if (detail) detail.style.display = "none";
+        if (mainHeader) mainHeader.style.display = "";
+        if (chatView) chatView.style.display = "";
+        if (message) {
+          message.value = "IPON INFINITY özelliği: " + item.name + ". Bu konuda bana yardımcı ol. Eğer bu özellik uygulamada henüz gerçek bir modül olarak bulunmuyorsa bunu açıkça belirt ve şu anda sohbet içinde yapabileceğin kısmını gerçekleştir.";
+          message.focus();
+          message.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+      });
+      card.append(categoryLabel, title, note, launch);
+      grid.appendChild(card);
+    });
+  }
+
+  search.addEventListener("input", renderFeatureCatalog);
+  renderFeatureCatalog();
+}
+
 // BAŞLAT
+initFeatureCatalog();
 checkSession();
 </script>
 </body>
