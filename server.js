@@ -21,6 +21,7 @@ const scrypt = promisify(scryptCallback);
 const PORT = Number(process.env.PORT || 10000);
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const DEVELOPER_PASSWORD = process.env.DEVELOPER_PASSWORD;
 const DATABASE_URL = process.env.DATABASE_URL;
 const TOKEN_SECRET = process.env.TOKEN_SECRET || ADMIN_PASSWORD;
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
@@ -129,8 +130,8 @@ app.post("/api/host/login", async (req, res) => {
 
     const token = makeToken({
       role: "admin",
-      username: "Alperen Gökçek",
-      developer: true
+      username: "HOST",
+      developer: false
     });
 
     res.json({
@@ -491,9 +492,14 @@ app.post("/api/chat", requireUser, async (req, res) => {
     const globalInstruction =
       globalResult.rows[0]?.instruction || "";
 
-    const adminHeader = String(req.headers["x-admin-token"] || "").replace(/^Bearer /, "");
-    const adminPayload = readToken(adminHeader);
-    const developerSession = !!(adminPayload && adminPayload.role === "admin" && adminPayload.developer === true && adminPayload.username === "Alperen Gökçek");
+    const developerHeader = String(req.headers["x-developer-token"] || "").replace(/^Bearer /, "");
+    const developerPayload = readToken(developerHeader);
+    const developerSession = !!(
+      developerPayload &&
+      developerPayload.role === "developer" &&
+      developerPayload.developer === true &&
+      developerPayload.username === "Alperen Gökçek"
+    );
 
     const omniverseContext = await loadOmniverseChatContext(req.user.id);
 
@@ -3062,14 +3068,42 @@ app.post("/api/admin/login", async (req, res) => {
     if (!ADMIN_PASSWORD || !safeEqual(password, ADMIN_PASSWORD)) {
       return res.status(401).json({ error: "HOST şifresi hatalı." });
     }
-    const token = makeToken({ role: "admin", username: "Alperen Gökçek", developer: true });
+    const token = makeToken({ role: "admin", username: "HOST", developer: false });
     res.json({ success: true, token, role: "admin" });
   } catch (e) {
     res.status(500).json({ error: "HOST girişi yapılamadı." });
   }
 });
 
-// HOST kullanıcıları
+
+ 
+// ALPEREN GELİŞTİRİCİ KİMLİĞİ — HOST yönetim yetkisinden tamamen ayrıdır.
+app.post("/api/developer/login", async (req, res) => {
+  try {
+    const password = String(req.body?.password || "");
+    if (!DEVELOPER_PASSWORD) {
+      return res.status(503).json({
+        error: "Geliştirici şifresi sunucuda ayarlanmamış."
+      });
+    }
+    if (!safeEqual(password, DEVELOPER_PASSWORD)) {
+      return res.status(401).json({
+        error: "Geliştirici şifresi hatalı."
+      });
+    }
+    const token = makeToken({
+      role: "developer",
+      username: "Alperen Gökçek",
+      developer: true
+    });
+    res.json({ success: true, token, role: "developer" });
+  } catch (err) {
+    console.error("Geliştirici doğrulama hatası:", err);
+    res.status(500).json({ error: "Geliştirici doğrulaması yapılamadı." });
+  }
+});
+
+ // HOST kullanıcıları
 app.get("/api/admin/users", requireAdmin, async (req, res) => {
   try {
     const r = await pool.query(
