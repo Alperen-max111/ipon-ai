@@ -1,0 +1,20 @@
+{
+  "name": "IPON AI INFINITY",
+  "short_name": "IPON AI",
+  "description": "Uzman yapay zekâ ajanlarının birlikte çalıştığı IPON AI platformu.",
+  "lang": "tr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101522",
+  "theme_color": "#101522",
+  "icons": [
+    {
+      "src": "/ipon-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
