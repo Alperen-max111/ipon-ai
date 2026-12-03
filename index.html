@@ -865,7 +865,11 @@ body[data-theme] .auth-logo{
 style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#245bd6)">
  🌌 IPON INFINITY
 </button>
- <button id="homeworkButton"
+ <button id="omniverseButton" type="button"
+ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#0f766e,#2563eb)">
+ 🌌 IPON OMNIVERSE
+</button>
+<button id="homeworkButton"
  style="width:100%;margin-bottom:12px;background:#8b5cf6">
  📚 Sınıf Ödevleri
 </button>
@@ -1007,6 +1011,39 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
    style="margin-top:25px">
   </div>
 
+</section>
+<section class="panel" id="omniversePanel" style="display:none;width:100%">
+  <h1 style="font-size:30px;color:#72e6d1">🌌 IPON OMNIVERSE</h1>
+  <p>Tek hesap altında projeler, ajanlar, görevler ve üretim kayıtları.</p>
+  <div id="omniverseStatus" style="padding:12px;border:1px solid #276c70;border-radius:12px;margin:12px 0">Çekirdek yükleniyor...</div>
+  <div id="omniverseStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0"></div>
+  <h2>⚡ 10 ana sistem</h2>
+  <div id="omniverseSystems" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px"></div>
+  <hr style="margin:22px 0">
+  <h2>🧠 Görev merkezi</h2>
+  <input id="omniverseTaskTitle" maxlength="200" placeholder="Yeni görev başlığı">
+  <textarea id="omniverseTaskDescription" maxlength="4000" placeholder="Görev açıklaması"></textarea>
+  <button id="omniverseAddTask">➕ Görev oluştur</button>
+  <div id="omniverseTasks" style="margin-top:12px"></div>
+  <hr style="margin:22px 0">
+  <h2>☁️ Üretim ve kayıt alanı</h2>
+  <select id="omniverseArtifactKind">
+    <option value="cloud_note">☁️ Bulut notu</option>
+    <option value="world">🌍 Dünya taslağı</option>
+    <option value="lab_note">🔬 Laboratuvar notu</option>
+    <option value="arcade_design">🎮 Oyun tasarımı</option>
+    <option value="builder_output">🏗️ Proje çıktısı</option>
+    <option value="market_draft">🛒 Pazar taslağı (özel)</option>
+  </select>
+  <input id="omniverseArtifactTitle" maxlength="200" placeholder="Kayıt başlığı">
+  <textarea id="omniverseArtifactContent" maxlength="30000" placeholder="İçeriğini buraya yaz..."></textarea>
+  <button id="omniverseSaveArtifact">💾 Kaydet</button>
+  <div id="omniverseArtifacts" style="margin-top:12px"></div>
+  <hr style="margin:22px 0">
+  <h2>📡 Son olaylar</h2>
+  <div id="omniverseEvents"></div>
+  <button id="omniverseRefresh">🔄 Yenile</button>
+  <button id="omniverseBack" style="background:#46516a">💬 Sohbete dön</button>
 </section>
 <section class="panel" id="classHomeworkPanel" style="display:none">
   <h2>📚 SINIF ÖDEV PANOSU</h2>
@@ -3809,6 +3846,190 @@ document.getElementById("infinityBack").addEventListener("click", () => {
   document.getElementById("mainHeader").style.display = "";
   document.getElementById("chatView").style.display = "";
 });
+// ==========================================
+// IPON OMNIVERSE CONTROL PANEL
+// ==========================================
+
+const omniverseEsc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
+async function loadOmniversePanel() {
+  const status = document.getElementById("omniverseStatus");
+  const statsBox = document.getElementById("omniverseStats");
+  const systemsBox = document.getElementById("omniverseSystems");
+  status.textContent = "OMNIVERSE verileri yükleniyor...";
+  systemsBox.replaceChildren();
+
+  try {
+    const [data, taskData, artifactData, eventData] = await Promise.all([
+      request("/api/omniverse/status"),
+      request("/api/omniverse/tasks"),
+      request("/api/omniverse/artifacts"),
+      request("/api/omniverse/events")
+    ]);
+
+    status.textContent = "🟢 OMNIVERSE CORE çevrimiçi • Kişisel verilerin hesabına özel.";
+    const statLabels = [
+      ["projects", "Projeler"], ["agents", "Ajanlar"], ["tasks", "Görevler"],
+      ["artifacts", "Çıktılar"], ["memories", "Hafıza"]
+    ];
+    statsBox.replaceChildren();
+    statLabels.forEach(([key, label]) => {
+      const card = document.createElement("div");
+      card.style.cssText = "padding:14px;border:1px solid #276c70;border-radius:12px;background:#102b31";
+      const value = document.createElement("strong");
+      value.style.cssText = "display:block;font-size:24px;color:#72e6d1";
+      value.textContent = String(data.stats?.[key] ?? 0);
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      card.append(value, caption);
+      statsBox.append(card);
+    });
+
+    data.systems.forEach(system => {
+      const card = document.createElement("article");
+      card.style.cssText = "padding:14px;border:1px solid #276c70;border-radius:12px;background:#10232b";
+      const title = document.createElement("h3");
+      title.textContent = system.icon + " " + system.name;
+      const description = document.createElement("p");
+      description.textContent = system.description;
+      const state = document.createElement("p");
+      state.textContent = system.enabled ? "🟢 Etkin" : "⚪ Kapalı";
+      const toggle = document.createElement("button");
+      toggle.textContent = system.enabled ? "Kapat" : "Etkinleştir";
+      toggle.onclick = async () => {
+        toggle.disabled = true;
+        try {
+          await request("/api/omniverse/systems/" + encodeURIComponent(system.key), {
+            method: "PUT",
+            body: JSON.stringify({ enabled: !system.enabled })
+          });
+          await loadOmniversePanel();
+        } catch (error) {
+          status.textContent = "Ayar kaydedilemedi: " + error.message;
+          toggle.disabled = false;
+        }
+      };
+      card.append(title, description, state, toggle);
+      systemsBox.append(card);
+    });
+
+    const taskBox = document.getElementById("omniverseTasks");
+    taskBox.replaceChildren();
+    if (!taskData.tasks.length) {
+      taskBox.textContent = "Henüz görev yok.";
+    } else {
+      taskData.tasks.forEach(task => {
+        const card = document.createElement("div");
+        card.style.cssText = "padding:12px;margin:8px 0;border:1px solid #3d5364;border-radius:10px";
+        const title = document.createElement("strong");
+        title.textContent = task.title;
+        const detail = document.createElement("p");
+        detail.textContent = task.description || "Açıklama yok.";
+        const state = document.createElement("span");
+        state.textContent = "Durum: " + task.status;
+        const done = document.createElement("button");
+        done.textContent = "✓ Tamamlandı";
+        done.disabled = task.status === "completed";
+        done.onclick = async () => {
+          try {
+            await request("/api/omniverse/tasks/" + task.id, {
+              method: "PATCH", body: JSON.stringify({ status: "completed" })
+            });
+            await loadOmniversePanel();
+          } catch (error) { status.textContent = error.message; }
+        };
+        card.append(title, detail, state, done);
+        taskBox.append(card);
+      });
+    }
+
+    const artifactBox = document.getElementById("omniverseArtifacts");
+    artifactBox.replaceChildren();
+    if (!artifactData.artifacts.length) {
+      artifactBox.textContent = "Henüz kayıtlı çıktı yok.";
+    } else {
+      artifactData.artifacts.forEach(item => {
+        const card = document.createElement("div");
+        card.style.cssText = "padding:12px;margin:8px 0;border:1px solid #3d5364;border-radius:10px";
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const kind = document.createElement("p");
+        kind.textContent = "Tür: " + item.kind;
+        const preview = document.createElement("p");
+        preview.textContent = item.content.slice(0, 240) + (item.content.length > 240 ? "…" : "");
+        card.append(title, kind, preview);
+        artifactBox.append(card);
+      });
+    }
+
+    const eventBox = document.getElementById("omniverseEvents");
+    eventBox.replaceChildren();
+    if (!eventData.events.length) {
+      eventBox.textContent = "Henüz olay kaydı yok.";
+    } else {
+      eventData.events.slice(0, 12).forEach(event => {
+        const line = document.createElement("p");
+        line.textContent = "• " + event.event_type + " — " +
+          new Date(event.created_at).toLocaleString("tr-TR");
+        eventBox.append(line);
+      });
+    }
+  } catch (error) {
+    status.textContent = "OMNIVERSE yüklenemedi: " + error.message;
+  }
+}
+
+document.getElementById("omniverseButton").addEventListener("click", () => {
+  document.getElementById("mainHeader").style.display = "none";
+  document.getElementById("chatView").style.display = "none";
+  document.getElementById("infinityPanel").style.display = "none";
+  document.getElementById("infinityDetailPanel").style.display = "none";
+  document.getElementById("classHomeworkPanel").style.display = "none";
+  document.getElementById("visualStudioPanel").style.display = "none";
+  document.getElementById("omniversePanel").style.display = "block";
+  loadOmniversePanel();
+});
+
+document.getElementById("omniverseRefresh").addEventListener("click", loadOmniversePanel);
+document.getElementById("omniverseBack").addEventListener("click", () => {
+  document.getElementById("omniversePanel").style.display = "none";
+  document.getElementById("mainHeader").style.display = "";
+  document.getElementById("chatView").style.display = "";
+});
+
+document.getElementById("omniverseAddTask").addEventListener("click", async () => {
+  const title = document.getElementById("omniverseTaskTitle");
+  const description = document.getElementById("omniverseTaskDescription");
+  if (!title.value.trim()) return alert("Görev başlığı yaz.");
+  try {
+    await request("/api/omniverse/tasks", {
+      method: "POST",
+      body: JSON.stringify({ title: title.value.trim(), description: description.value.trim() })
+    });
+    title.value = "";
+    description.value = "";
+    await loadOmniversePanel();
+  } catch (error) { alert("Görev oluşturulamadı: " + error.message); }
+});
+
+document.getElementById("omniverseSaveArtifact").addEventListener("click", async () => {
+  const kind = document.getElementById("omniverseArtifactKind").value;
+  const title = document.getElementById("omniverseArtifactTitle");
+  const content = document.getElementById("omniverseArtifactContent");
+  if (!title.value.trim()) return alert("Kayıt başlığı yaz.");
+  try {
+    await request("/api/omniverse/artifacts", {
+      method: "POST",
+      body: JSON.stringify({ kind, title: title.value.trim(), content: content.value })
+    });
+    title.value = "";
+    content.value = "";
+    await loadOmniversePanel();
+  } catch (error) { alert("Kayıt yapılamadı: " + error.message); }
+});
+
 // BAŞLAT
 checkSession();
 </script>
