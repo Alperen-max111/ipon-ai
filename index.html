@@ -3362,8 +3362,8 @@ let iponAudio = null;
 function cleanTextForSpeech(text) {
   return String(text || "")
     // Emojileri yalnızca seslendirme kopyasından çıkar; ekrandaki mesaj değişmez.
-    .replace(/[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\uFE0F\\u200D\\u{1F3FB}-\\u{1F3FF}]/gu, "")
-    .replace(/\\s{2,}/g, " ")
+    .replace(/(\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u200D|[\u{1F3FB}-\u{1F3FF}])/gu, "")
+    .replace(/\s{2,}/g, " ")
     .trim();
 }
 
