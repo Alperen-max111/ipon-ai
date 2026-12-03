@@ -4018,10 +4018,17 @@ document.getElementById("omniverseBrainRun").addEventListener("click", async () 
       body: JSON.stringify({ prompt: prompt.value.trim() })
     });
     output.textContent =
-      "✅ Görev tamamlandı\n" +
-      "Kullanılan ajan: " + result.agentCount + "\n" +
-      result.agents.map(agent => "• " + agent.agentName + " — " + agent.role).join("\n") +
-      "\n\n" + result.result;
+      "✅ Görev tamamlandı — BRAIN + SWARM 2.0\n" +
+      "Alt görevlere ayrılan ajan sayısı: " + result.agentCount + "\n\n" +
+      "📌 GÖREV DAĞITIMI\n" +
+      result.agents.map((agent, index) =>
+        (index + 1) + ". " + agent.agentName + " (" + agent.role + ")\n" +
+        "   Alt görev: " + agent.subtask + "\n" +
+        "   Rapor: " + agent.report
+      ).join("\n\n") +
+      "\n\n🔍 AJANLAR ARASI ÇAPRAZ İNCELEME\n" +
+      result.peerReview +
+      "\n\n🧠 BRAIN SONUCU\n" + result.result;
     await loadOmniversePanel();
   } catch (error) {
     output.textContent = "⚠️ " + error.message;
