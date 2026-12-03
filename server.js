@@ -1566,6 +1566,8 @@ app.post("/api/omniverse/artifacts", requireUser, async (req, res) => {
 
 // OMNIVERSE BRAIN: görevleri kullanıcının aktif ajanlarıyla işler.
 const omniverseBrainCooldown = new Map();
+// OMNIVERSE BRAIN 2.0: planlama, alt görev dağıtımı, uzman çalışması ve çapraz inceleme.
+const omniverseBrainCooldown = new Map();
 app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
   let taskId = null;
   try {
@@ -1574,12 +1576,13 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
       return res.status(400).json({ error: "Görev 5-5000 karakter arasında olmalı." });
     }
 
-    const cooldownUntil = omniverseBrainCooldown.get(String(req.user.id)) || 0;
+    const userKey = String(req.user.id);
+    const cooldownUntil = omniverseBrainCooldown.get(userKey) || 0;
     if (Date.now() < cooldownUntil) {
       const wait = Math.ceil((cooldownUntil - Date.now()) / 1000);
       return res.status(429).json({ error: `BRAIN için ${wait} saniye bekle.` });
     }
-    omniverseBrainCooldown.set(String(req.user.id), Date.now() + 20000);
+    omniverseBrainCooldown.set(userKey, Date.now() + 30000);
 
     const agentResult = await pool.query(
       `SELECT id, name, role, instructions
@@ -1588,8 +1591,9 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
        ORDER BY created_at ASC LIMIT 3`,
       [req.user.id]
     );
-    if (!agentResult.rows.length) {
-      omniverseBrainCooldown.delete(String(req.user.id));
+    const agents = agentResult.rows;
+    if (!agents.length) {
+      omniverseBrainCooldown.delete(userKey);
       return res.status(409).json({
         error: "Önce SWARM bölümünden en az bir aktif uzman ajan oluştur."
       });
@@ -1604,28 +1608,100 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
     );
     taskId = taskInsert.rows[0].id;
 
+    // BRAIN, görevi ajanların uzmanlıklarına göre küçük ve net alt görevlere böler.
+    const plannerText = await groqChat([
+      {
+        role: "system",
+        content: "Sen IPON BRAIN görev planlayıcısısın. Yalnızca geçerli JSON üret: {\"assignments\":[{\"agentId\":123,\"subtask\":\"...\"}]}. Her agentId verilen listeden seçilmeli. Her aktif ajana en fazla bir alt görev ver. Görevleri birbirini tamamlayacak şekilde böl; gereksiz alt görev oluşturma. Güvenli olmayan talepleri güvenli alternatiflere dönüştür. JSON dışında hiçbir şey yazma."
+      },
+      {
+        role: "user",
+        content: `ANA GÖREV:\n${prompt}\n\nAKTİF AJANLAR:\n${agents.map(a => `ID: ${a.id} | İsim: ${a.name} | Uzmanlık: ${a.role} | Talimat: ${a.instructions || "Genel uzman"}`).join("\n")}`
+      }
+    ], { maxTokens: 900, temperature: 0.2 });
+
+    let plan;
+    try {
+      const cleanJson = plannerText.replace(/\`\`\`(?:json)?/gi, "").trim();
+      const parsed = JSON.parse(cleanJson);
+      plan = Array.isArray(parsed.assignments) ? parsed.assignments : [];
+    } catch {
+      plan = [];
+    }
+
+    const assignments = [];
+    const usedAgents = new Set();
+    for (const item of plan) {
+      const agentId = Number(item?.agentId);
+      const agent = agents.find(a => Number(a.id) === agentId);
+      const subtask = String(item?.subtask || "").trim();
+      if (agent && !usedAgents.has(agentId) && subtask.length >= 3) {
+        assignments.push({ agent, subtask: subtask.slice(0, 2500) });
+        usedAgents.add(agentId);
+      }
+    }
+    // Modelin JSON yanıtı bozuksa görev kaybolmasın: ajanlara sırayla görev ata.
+    if (!assignments.length) {
+      agents.forEach((agent, index) => assignments.push({
+        agent,
+        subtask: agents.length === 1
+          ? prompt
+          : `Ana görevin ${index + 1}. uzmanlık açısından incelemesi: ${prompt}`
+      }));
+    }
+
     const agentReports = [];
-    for (const agent of agentResult.rows) {
+    for (const assignment of assignments) {
+      const { agent, subtask } = assignment;
       const report = await groqChat([
         {
           role: "system",
-          content: `Sen IPON OMNIVERSE içinde çalışan uzman bir ajansın. Rolün: ${agent.role}. Talimatların: ${agent.instructions || "Görevi dikkatlice analiz et ve uygulanabilir öneriler üret."}. Yalnızca verilen göreve odaklan. Bilmediğin bilgiyi uydurma. Tehlikeli veya yaşa uygun olmayan istekleri güvenli biçimde ele al. Yanıtını Türkçe ve özlü ver.`
+          content: `Sen IPON SWARM içindeki ${agent.name} adlı uzman ajansın. Uzmanlığın: ${agent.role}. Ek talimatların: ${agent.instructions || "Görevi dikkatlice analiz et ve uygulanabilir öneriler üret."}. Sana atanan alt görevi tamamla. Ana görevin bağlamını koru. Bilmediğin bilgiyi uydurma; tehlikeli veya yaşa uygun olmayan istekleri güvenli biçimde ele al. Türkçe, açık ve uygulanabilir yanıt ver.`
         },
-        { role: "user", content: prompt }
-      ], { maxTokens: 700, temperature: 0.4 });
-      agentReports.push({ agentId: agent.id, agentName: agent.name, role: agent.role, report });
+        {
+          role: "user",
+          content: `ANA GÖREV: ${prompt}\n\nSANA DEVREDİLEN ALT GÖREV: ${subtask}`
+        }
+      ], { maxTokens: 750, temperature: 0.35 });
+      agentReports.push({
+        agentId: agent.id,
+        agentName: agent.name,
+        role: agent.role,
+        subtask,
+        report
+      });
     }
+
+    // Çapraz inceleme: ajan raporları tek bir inceleme turunda karşılaştırılır.
+    const reviewText = await groqChat([
+      {
+        role: "system",
+        content: "Sen IPON SWARM kalite denetçisisin. Ajan raporlarını birbirleriyle karşılaştır. Eksik kalan noktaları, çelişkileri ve güçlü önerileri belirt. Her eleştiriyi ilgili ajan adıyla ilişkilendir. Yeni bilgi uydurma. Türkçe ve kısa yaz."
+      },
+      {
+        role: "user",
+        content: `ANA GÖREV: ${prompt}\n\nAJAN RAPORLARI:\n${agentReports.map((a, i) => `RAPOR ${i + 1} — ${a.agentName} (${a.role})\nAlt görev: ${a.subtask}\nSonuç: ${a.report}`).join("\n\n")}`
+      }
+    ], { maxTokens: 900, temperature: 0.25 });
 
     const synthesis = await groqChat([
       {
         role: "system",
-        content: "Sen IPON OMNIVERSE BRAIN koordinatörüsün. Uzman ajan raporlarını karşılaştır, çelişkileri belirt ve tek, uygulanabilir, Türkçe bir sonuç hazırla. Ajanların yapmadığı işlemleri yapılmış gibi gösterme."
+        content: "Sen IPON OMNIVERSE BRAIN koordinatörüsün. Ajanların alt görev sonuçlarını ve çapraz incelemeyi birleştir. Önce net sonucu ver, sonra uygulanabilir adımları yaz. Çelişkileri ve belirsizlikleri açıkça belirt. Ajanların yapmadığı işlemleri yapılmış gibi gösterme. Türkçe yanıtla."
       },
       {
         role: "user",
-        content: `ANA GÖREV:\n${prompt}\n\nUZMAN RAPORLARI:\n${agentReports.map((item, index) => `AJAN ${index + 1} - ${item.agentName} (${item.role}):\n${item.report}`).join("\n\n")}`
+        content: `ANA GÖREV:\n${prompt}\n\nAJAN SONUÇLARI:\n${agentReports.map(a => `${a.agentName} (${a.role}) — Alt görev: ${a.subtask}\n${a.report}`).join("\n\n")}\n\nÇAPRAZ İNCELEME:\n${reviewText}`
       }
-    ], { maxTokens: 1400, temperature: 0.35 });
+    ], { maxTokens: 1600, temperature: 0.3 });
+
+    const workflow = {
+      assignments: agentReports.map(a => ({
+        agentId: a.agentId, agentName: a.agentName, role: a.role,
+        subtask: a.subtask, report: a.report
+      })),
+      peerReview: reviewText
+    };
 
     await pool.query(
       `UPDATE ipon_tasks SET result = $1, status = 'completed',
@@ -1637,10 +1713,11 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
        VALUES ($1, 'builder_output', $2, $3, $4::jsonb)
        RETURNING id`,
       [req.user.id, "BRAIN sonucu: " + prompt.slice(0, 150), synthesis,
-       JSON.stringify({ taskId, agentCount: agentReports.length, agentIds: agentReports.map(a => a.agentId) })]
+       JSON.stringify({ taskId, agentCount: agentReports.length, workflow })]
     );
     await recordEvent(req.user.id, "omniverse_brain_completed", {
-      taskId, artifactId: artifact.rows[0].id, agentCount: agentReports.length
+      taskId, artifactId: artifact.rows[0].id, agentCount: agentReports.length,
+      reviewed: true, delegated: true
     });
 
     res.json({
@@ -1648,18 +1725,21 @@ app.post("/api/omniverse/brain/run", requireUser, async (req, res) => {
       taskId,
       artifactId: artifact.rows[0].id,
       agentCount: agentReports.length,
-      agents: agentReports.map(({ agentId, agentName, role }) => ({ agentId, agentName, role })),
+      agents: workflow.assignments,
+      peerReview: reviewText,
       result: synthesis
     });
   } catch (err) {
-    console.error("OMNIVERSE BRAIN:", err);
+    console.error("OMNIVERSE BRAIN 2.0:", err);
     if (taskId !== null) {
       await pool.query(
         "UPDATE ipon_tasks SET status='cancelled', updated_at=NOW() WHERE id=$1 AND user_id=$2",
         [taskId, req.user.id]
       ).catch(() => {});
     }
-    res.status(err.status || 502).json({ error: "BRAIN görevi tamamlanamadı. Biraz sonra tekrar dene." });
+    res.status(err.status || 502).json({
+      error: "BRAIN görevi tamamlanamadı. Biraz sonra tekrar dene."
+    });
   }
 });
 
