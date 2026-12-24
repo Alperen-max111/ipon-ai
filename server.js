@@ -814,6 +814,8 @@ await pool.query(`
   ADD COLUMN IF NOT EXISTS xp BIGINT NOT NULL DEFAULT 0
 `);
 
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS game_points BIGINT NOT NULL DEFAULT 0`);
+
 await pool.query(`
   ALTER TABLE users
   ADD COLUMN IF NOT EXISTS active_seconds BIGINT NOT NULL DEFAULT 0
@@ -3227,7 +3229,7 @@ app.post("/api/developer/login", async (req, res) => {
 app.get("/api/admin/users", requireAdmin, async (req, res) => {
   try {
     const r = await pool.query(
-      "SELECT id, username, xp, bad_mode_allowed, share_consent, created_at FROM users ORDER BY created_at DESC"
+      "SELECT id, username, xp, game_points, bad_mode_allowed, share_consent, created_at FROM users ORDER BY created_at DESC"
     );
     res.json({ users: r.rows });
   } catch (e) {
@@ -3246,6 +3248,26 @@ app.get("/api/admin/bad-mode-users", requireAdmin, async (req, res) => {
     res.status(500).json({ error: "Kullanıcılar alınamadı." });
   }
 });
+
+
+ // HOST: award game points to a selected registered player.
+ app.post("/api/admin/users/:id/game-points", requireAdmin, async (req, res) => {
+   try {
+     const amount = Number(req.body?.amount);
+     if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
+       return res.status(400).json({ error: "1 ile 1.000.000 arasında tam sayı gir." });
+     }
+     const r = await pool.query(
+       "UPDATE users SET game_points = game_points + $1 WHERE id = $2 RETURNING id, username, game_points",
+       [amount, req.params.id]
+     );
+     if (!r.rows.length) return res.status(404).json({ error: "Kullanıcı bulunamadı." });
+     res.json({ success: true, user: r.rows[0] });
+   } catch (e) {
+     console.error("Oyun point verme hatası:", e);
+     res.status(500).json({ error: "Oyun pointleri verilemedi." });
+   }
+ });
 
 app.post("/api/admin/users/:id/bad-mode", requireAdmin, async (req, res) => {
   try {
