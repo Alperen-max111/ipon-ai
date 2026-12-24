@@ -49,10 +49,22 @@ input,select{border-radius:0!important}
 .voxel-slot.active{outline:2px solid #fff;outline-offset:1px;border-color:#fff!important;background:#999!important;box-shadow:none!important}
 .voxel-slot small{color:#fff!important;font:10px monospace!important}
 @media(max-width:600px){.voxelbar{grid-template-columns:repeat(9,minmax(28px,1fr));width:96vw;gap:2px!important}.voxel-slot{font-size:7px!important;min-height:46px;padding:3px 1px!important}}
+
+.menu-toggle{position:fixed;z-index:20;top:14px;right:14px;width:46px;height:42px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;background:#292929;border:2px solid #aaa;border-right-color:#555;border-bottom-color:#555;cursor:pointer}
+.menu-toggle i{display:block;width:20px;height:2px;background:#fff}
+.pause-menu{display:none;position:fixed;z-index:19;inset:0;background:#000a;place-items:center;padding:16px;font-family:monospace}
+.pause-card{width:min(360px,94vw);padding:24px;background:#c6c6c6;color:#222;border:3px solid #fff;border-right-color:#555;border-bottom-color:#555;box-shadow:0 14px 50px #000b;display:grid;gap:10px}
+.pause-logo{text-align:center;font-weight:1000;font-size:24px;margin-bottom:12px;letter-spacing:2px}
+.pause-card button{padding:13px 10px;background:#888;color:#fff;border:2px solid #ddd;border-right-color:#444;border-bottom-color:#444;font:900 13px monospace;cursor:pointer}
+.pause-card button:hover{background:#999}
+.menu-info{font-size:11px;line-height:1.7;margin:8px 0 0;color:#222}
+.hud.hud-hidden .brand,.hud.hud-hidden .stats,.hud.hud-hidden .survival,.hud.hud-hidden .inventory,.hud.hud-hidden .actionbar,.hud.hud-hidden .wardrobe-open,.hud.hud-hidden .block-hint,.hud.hud-hidden .voxelbar,.hud.hud-hidden .controls,.hud.hud-hidden .help,.hud.hud-hidden .toast,.hud.hud-hidden #mineProgress{display:none!important}
 </style>
 </head>
 <body>
-<div id="world"></div>
+<div id="world"></div><button id="menuToggle" class="menu-toggle" aria-label="Menüyü aç"><i></i><i></i><i></i></button>
+<div class="pause-menu" id="pauseMenu"><div class="pause-card"><div class="pause-logo">IPON WORLD</div><button id="resumeGame">OYUNA DEVAM ET</button><button id="toggleHud">YAZILARI GİZLE</button><button id="menuControls">KONTROLLER</button><button id="menuExit">ANA MENÜYE DÖN</button><p id="menuControlInfo" class="menu-info" hidden>WASD: Hareket · SPACE: Zıpla · E: Envanter · F: Etkileşim · C: Üretim · Sol tık basılı: Kaz · Sağ tık: Yerleştir · V: Kamera</p></div></div>
+
 <div class="hud">
  <div class="top"><div class="brand">IPON <span style="color:#8deaff">SURVIVAL</span> WORLD<small>BUILD · EXPLORE · SURVIVE</small></div><div style="display:flex;gap:8px;align-items:flex-start"><div class="stats"><div class="stat"><small>KEŞİF BÖLGESİ</small><strong id="zone">AÇIK DÜNYA</strong></div></div><button class="exit" id="exit">ÇIKIŞ</button></div></div>
  
@@ -172,7 +184,7 @@ $('wardrobeClose').onclick=()=>$('wardrobePanel').style.display='none';$('wardro
 function setKey(k,on){if(on)keys.add(k);else keys.delete(k);}
 function blockedAt(x,z,y){const radius=.36;if(terrainSurface(x,z)>y+.15)return true;for(const o of solidObstacles){if(y>o.top+.2||y+1.65<0)continue;if(Math.hypot(x-o.x,z-o.z)<radius+o.r)return true;}for(const b of voxelMeshes){if(Math.abs(x-b.position.x)<.86&&Math.abs(z-b.position.z)<.86&&y<b.position.y+.5&&y+1.7>b.position.y-.5)return true;}for(const mob of mobs){if(Math.hypot(x-mob.group.position.x,z-mob.group.position.z)<.72&&y<1.8)return true;}return false;}
 function movePlayer(dx,dz){const nx=player.position.x+dx,nz=player.position.z+dz;if(!blockedAt(nx,player.position.z,player.position.y))player.position.x=nx;if(!blockedAt(player.position.x,nz,player.position.y))player.position.z=nz;}
-addEventListener('keydown',e=>{if(e.code==='Escape'&&inventoryOpen){toggleInventory(false);return;}if(e.code==='KeyE'&&!e.repeat){toggleInventory();return;}if(inventoryOpen)return;if(/^Digit[1-9]$/.test(e.code))selectHotbar(Number(e.code.slice(5))-1);if(e.code==='KeyF')collectNearby();if(e.code==='KeyB')buildCamp();if(e.code==='KeyC')openCraft();if(e.code==='KeyV'){firstPerson=!firstPerson;bodyParts.forEach(p=>p.visible=!firstPerson);armorParts.forEach(p=>p.visible=!firstPerson&&$('armorStyle').value!=='none');handGroup.visible=firstPerson;toast(firstPerson?'BİRİNCİ ŞAHIS GÖRÜNÜMÜ':'ÜÇÜNCÜ ŞAHIS GÖRÜNÜMÜ');}if(e.code==='Space'&&active&&onGround){verticalVelocity=8.5;onGround=false;}setKey(e.code,true);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
+addEventListener('keydown',e=>{if(e.code==='Escape'){if(inventoryOpen){toggleInventory(false);return;}if($('craftPanel').style.display==='grid'){$('craftPanel').style.display='none';return;}if($('wardrobePanel').style.display==='grid'){$('wardrobePanel').style.display='none';return;}togglePause();return;}if(e.code==='KeyE'&&!e.repeat){toggleInventory();return;}if(inventoryOpen||paused)return;if(e.code==='KeyM'&&!e.repeat){togglePause();return;}if(/^Digit[1-9]$/.test(e.code))selectHotbar(Number(e.code.slice(5))-1);if(e.code==='KeyF')collectNearby();if(e.code==='KeyB')buildCamp();if(e.code==='KeyC')openCraft();if(e.code==='KeyV'){firstPerson=!firstPerson;bodyParts.forEach(p=>p.visible=!firstPerson);armorParts.forEach(p=>p.visible=!firstPerson&&$('armorStyle').value!=='none');handGroup.visible=firstPerson;toast(firstPerson?'BİRİNCİ ŞAHIS GÖRÜNÜMÜ':'ÜÇÜNCÜ ŞAHIS GÖRÜNÜMÜ');}if(e.code==='Space'&&active&&onGround){verticalVelocity=8.5;onGround=false;}setKey(e.code,true);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
 
 let inventoryOpen=false;
 function renderInventory(){
@@ -256,8 +268,20 @@ refreshVoxelBar();
 const mobs=[];const mobMats={deer:mat(0x98704b),rabbit:mat(0xd8d0bd),spirit:new THREE.MeshStandardMaterial({color:0x65e8d1,emissive:0x1caa9d,emissiveIntensity:1.1}),pig:mat(0xe99b9b),cow:mat(0xeee6d5),sheep:mat(0xdedbd2),chicken:mat(0xf5f0df),wolf:mat(0x9ba4ad),cat:mat(0xb5a18b),horse:mat(0x79543b),villager:mat(0xb78c62),zombie:mat(0x438b62),skeleton:mat(0xd7d2c4),creeper:mat(0x4eaa50),spider:mat(0x302a2a),slime:mat(0x70d65a),enderman:mat(0x211b38),witch:mat(0x58415f),phantom:mat(0x6686b5),blaze:mat(0xeaa23d),drowned:mat(0x397b78)};
 function spawnMob(type,x,z){const g=new THREE.Group(),m=mobMats[type];const part=(geo,ma,px,py,pz)=>{const o=new THREE.Mesh(geo,ma);o.position.set(px,py,pz);o.castShadow=true;o.receiveShadow=true;g.add(o);};if(type==='rabbit'){part(new THREE.BoxGeometry(.72,.58,.9),m,0,.48,0);part(new THREE.BoxGeometry(.48,.48,.48),m,0,.92,-.3);for(const side of [-1,1]){part(new THREE.BoxGeometry(.16,.55,.18),m,side*.17,1.42,-.32);part(new THREE.BoxGeometry(.19,.18,.2),m,side*.2,.18,.22);}}else if(type==='deer'){part(new THREE.BoxGeometry(.7,.72,1.15),m,0,.88,0);part(new THREE.BoxGeometry(.42,.48,.48),m,0,1.42,-.48);for(const side of [-1,1]){part(new THREE.BoxGeometry(.13,.62,.13),m,side*.23,.34,-.35);part(new THREE.BoxGeometry(.1,.48,.1),m,side*.22,.3,.38);part(new THREE.BoxGeometry(.12,.5,.12),wood,side*.2,1.88,-.52);part(new THREE.BoxGeometry(.32,.12,.12),wood,side*.3,2.08,-.52);}}else{const tall=['enderman','witch','villager','zombie','skeleton','drowned'].includes(type),wide=['cow','pig','sheep','horse','spider'].includes(type);part(new THREE.BoxGeometry(wide?1.05:.72,tall?1.25:.9,wide?1.25:.62),m,0,tall?.78:.58,0);part(new THREE.BoxGeometry(.58,.58,.58),m,0,tall?1.62:1.18,-.08);if(type==='creeper'){for(const side of [-1,1])part(new THREE.BoxGeometry(.22,.72,.22),m,side*.24,-.12,.12);}else if(type==='spider'){for(const side of [-1,1])for(const front of [-1,1])part(new THREE.BoxGeometry(.13,.13,.9),m,side*.55,.25,front*.42);}else if(type==='chicken'){part(new THREE.BoxGeometry(.16,.2,.22),mat(0xd94b35),0,1.2,-.39);}else if(type==='blaze'||type==='phantom'||type==='spirit'){const glow=new THREE.PointLight(type==='blaze'?0xff8a22:0x39e9cf,.9,6);glow.position.y=1;g.add(glow);}}g.position.set(x,terrainHeight(x,z),z);scene.add(g);mobs.push({type,group:g,phase:Math.random()*6.28,origin:new THREE.Vector3(x,terrainHeight(x,z),z),hp:3});}
 const mobRoster=['rabbit','deer','spirit','pig','cow','sheep','chicken','wolf','cat','horse','villager','zombie','skeleton','creeper','spider','slime','enderman','witch','phantom','blaze','drowned'];for(let i=0;i<mobRoster.length;i++){const a=i*2.37,r=32+(i%7)*12;spawnMob(mobRoster[i],Math.cos(a)*r,Math.sin(a)*r);}
-function start(){active=true;$('start').style.display='none';if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.();}
+let paused=false,hudHidden=false;
+function togglePause(force){
+ paused=typeof force==='boolean'?force:!paused;
+ $('pauseMenu').style.display=paused?'grid':'none';
+ if(paused){active=false;stopMining();document.exitPointerLock?.();}
+ else{active=true;if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.();}
+}
+function start(){active=true;paused=false;$('start').style.display='none';if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.();}
 $('play').onclick=start;$('exit').onclick=()=>location.href='/';
+$('menuToggle').onclick=()=>togglePause();
+$('resumeGame').onclick=()=>togglePause(false);
+$('toggleHud').onclick=()=>{hudHidden=!hudHidden;document.querySelector('.hud').classList.toggle('hud-hidden',hudHidden);$('toggleHud').textContent=hudHidden?'YAZILARI GÖSTER':'YAZILARI GİZLE';};
+$('menuControls').onclick=()=>{$('menuControlInfo').hidden=!$('menuControlInfo').hidden;};
+$('menuExit').onclick=()=>location.href='/';
 const toast=msg=>{$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1400)};
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;updateMining();const cycle=(t%240)/240;const daylight=.25+.75*(Math.sin(cycle*Math.PI*2-Math.PI/2)*.5+.5);sun.intensity=.35+2.5*daylight;scene.background.setHSL(.58,.42,.16+.43*daylight);scene.fog.color.copy(scene.background);document.getElementById("dayLabel").textContent=daylight>.42?"GÜNDÜZ":"GECE";if(active&&t-lastSurvival>5){lastSurvival=t;food=Math.max(0,food-1.4);if(food<=0)health=Math.max(10,health-2*(1-armorStats[equippedArmor]/12));else health=Math.min(100,health+.15);updateSurvival();}
