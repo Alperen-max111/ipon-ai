@@ -94,17 +94,26 @@ input,select{border-radius:0!important}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const root=document.querySelector('#world'),$=id=>document.getElementById(id);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x8bb8d8);scene.fog=new THREE.Fog(0x8bb8d8,500,2100);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x78b9ed);scene.fog=new THREE.Fog(0x78b9ed,170,620);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,2400);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=1;root.append(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xc9e8ff,0x526b35,1.65));
-const sun=new THREE.DirectionalLight(0xfff2cf,1.65);sun.position.set(-25,45,22);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-230;sun.shadow.camera.right=230;sun.shadow.camera.top=230;sun.shadow.camera.bottom=-230;scene.add(sun);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=true;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;root.append(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd7edff,0x566b3b,1.25));
+const sun=new THREE.DirectionalLight(0xfff1d2,2.1);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;sun.shadow.bias=-0.00018;scene.add(sun);
 const pixelTextureCache=new Map();
 function pixelTexture(color){
  const key=String(color);if(pixelTextureCache.has(key))return pixelTextureCache.get(key);
  const canvas=document.createElement('canvas');canvas.width=canvas.height=16;const ctx=canvas.getContext('2d');
- let seed=(Number(color)>>>0)||123456;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
- for(let y=0;y<16;y++)for(let x=0;x<16;x++){const v=176+Math.floor(rand()*80);ctx.fillStyle='rgb('+v+','+v+','+v+')';ctx.fillRect(x,y,1,1);}
+ const base=Number(color)>>>0,br=(base>>16)&255,bg=(base>>8)&255,bb=base&255;
+ let seed=(base^0x9e3779b9)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+ // Deterministic 16x16 pixel-art texture with clustered shades, not smooth noise.
+ const shades=[];
+ for(let y=0;y<16;y++){shades[y]=[];for(let x=0;x<16;x++){
+  const cluster=Math.floor(rand()*5)-2, fleck=rand()<.13?(rand()<.5?-18:18):0;
+  const v=cluster*7+fleck;
+  const r=Math.max(0,Math.min(255,br+v)),g=Math.max(0,Math.min(255,bg+v)),b=Math.max(0,Math.min(255,bb+v));
+  shades[y][x]=[r,g,b];
+ }}
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){const c=shades[y][x];ctx.fillStyle='rgb('+c[0]+','+c[1]+','+c[2]+')';ctx.fillRect(x,y,1,1);}
  const tex=new THREE.CanvasTexture(canvas);tex.magFilter=THREE.NearestFilter;tex.minFilter=THREE.NearestMipmapNearestFilter;tex.colorSpace=THREE.SRGBColorSpace;tex.generateMipmaps=true;pixelTextureCache.set(key,tex);return tex;
 }
 const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,map:pixelTexture(color),roughness});
