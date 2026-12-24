@@ -287,7 +287,6 @@ function start(){active=true;paused=false;$('start').style.display='none';if(mat
 $('play').onclick=start;$('exit').onclick=()=>location.href='/';
 $('menuToggle').onclick=()=>togglePause();
 $('resumeGame').onclick=()=>togglePause(false);
-$('toggleHud').onclick=()=>{hudHidden=!hudHidden;document.querySelector('.hud').classList.toggle('hud-hidden',hudHidden);$('toggleHud').textContent=hudHidden?'YAZILARI GÖSTER':'YAZILARI GİZLE';};
 $('menuControls').onclick=()=>{$('menuControlInfo').hidden=!$('menuControlInfo').hidden;};
 function menuAction(fn){togglePause(false);setTimeout(fn,0);}
 $('menuInventory').onclick=()=>menuAction(()=>toggleInventory(true));
