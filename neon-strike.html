@@ -11,7 +11,8 @@
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id),root=$('game');
-let scene,camera,renderer,clock,targets=[],particles=[],keys=new Set(),active=false,locked=false,score=0,combo=1,hits=0,misses=0,timeLeft=90,shield=100,yaw=0,pitch=0,velY=0,onGround=true,dashReady=true,lastShot=0,lastToast=0,raf=0;\nlet onlineId='',onlineReady=false,lastOnlineSync=0,remotePlayers=new Map(),onlineBusy=false;
+let scene,camera,renderer,clock,targets=[],particles=[],keys=new Set(),active=false,locked=false,score=0,combo=1,hits=0,misses=0,timeLeft=90,shield=100,yaw=0,pitch=0,velY=0,onGround=true,dashReady=true,lastShot=0,lastToast=0,raf=0;
+let onlineId='',onlineReady=false,lastOnlineSync=0,remotePlayers=new Map(),onlineBusy=false;
 const ray=new THREE.Raycaster(),forward=new THREE.Vector3(),right=new THREE.Vector3(),move=new THREE.Vector3();
 function mat(color,metalness=.15,roughness=.4,emissive=0){return new THREE.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:emissive?1.1:0});}
 function makeBox(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o;}
