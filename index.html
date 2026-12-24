@@ -3037,170 +3037,67 @@ if(adminToken){
  };
 }
 
-// IPON AI SESLİ SOHBET
+// IPON AI SÜREKLİ SESLİ SOHBET
 let voiceRecognition=null;
 let voiceListening=false;
-let voiceRecorder = null;
-let voiceStream = null;
-function openVoiceChat(){
- if(!userToken){
-  $("voiceTranscript").textContent="Sesli sohbet için önce hesabına giriş yapmalısın.";
-  return;
- }
-
- $("voiceScreen").classList.add("open");
- voiceMode=true;
- $("voiceStatus").textContent="IPON AI SESLİ MOD";
- $("voiceTranscript").textContent="Konuşmak için mikrofon düğmesine bas.";
- $("voiceButton").classList.add("active");
-}
-function closeVoiceChat(){
- stopVoiceRecognition();
-
- voiceMode=false;
-
- if(iponAudio){
-  iponAudio.pause();
-  iponAudio=null;
- }
-
- if(voiceStream){
-  voiceStream.getTracks().forEach(track=>track.stop());
-  voiceStream=null;
- }
-
- $("voiceOrb").classList.remove("listening");
- $("voiceMic").classList.remove("listening");
- $("voiceButton").classList.remove("active");
- $("voiceScreen").classList.remove("open");
-
- $("voiceStatus").textContent="IPON AI SESLİ MOD";
- $("voiceTranscript").textContent="Konuşmak için mikrofon düğmesine bas.";
+let voiceProcessing=false;
+let voiceSpeaking=false;
+let voiceSilenceTimer=null;
+let voiceFinalTranscript="";
+let voiceRestartTimer=null;
+function updateVoiceStatus(status,transcript){
+ $("voiceStatus").textContent=status;
+ if(transcript!==undefined)$("voiceTranscript").textContent=transcript;
 }
 function stopVoiceRecognition(){
- if(voiceRecorder && voiceRecorder.state === "recording"){
-  voiceRecorder.stop();
- }
-
- if(voiceRecognition){
-  try{
-   voiceRecognition.stop();
-  }catch(error){}
- }
-
- $("voiceMic").classList.remove("listening");
+ clearTimeout(voiceSilenceTimer);clearTimeout(voiceRestartTimer);
+ voiceListening=false;
+ if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop();}catch(error){}voiceRecognition=null;}
+ $("voiceMic").classList.remove("listening");$("voiceOrb").classList.remove("listening");
 }
-
-async function startVoiceRecognition(){
- if(voiceListening){
-  stopVoiceRecognition();
-  return;
- }
-
- if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-  $("voiceTranscript").textContent="Tarayıcı mikrofon erişimini desteklemiyor.";
-  return;
- }
-
+function startContinuousVoiceRecognition(){
+ if(!voiceMode||voiceProcessing||voiceSpeaking||voiceListening)return;
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){updateVoiceStatus("TARAYICI DESTEĞİ GEREKLİ","Sürekli sesli sohbet için güncel Chrome veya Edge kullan.");return;}
  try{
-  if(!voiceMode)voiceMode=true;
-
-  voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
-
-  const mimeTypes=[
-   "audio/webm;codecs=opus",
-   "audio/webm",
-   "audio/mp4",
-   "audio/ogg"
-  ];
-
-  const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type))||"";
-
-  voiceRecorder=new MediaRecorder(voiceStream,mimeType?{mimeType}:{});
-  const chunks=[];
-
-  voiceRecorder.ondataavailable=event=>{
-   if(event.data.size>0)chunks.push(event.data);
+  const recognition=new SpeechRecognition();voiceRecognition=recognition;
+  recognition.lang="tr-TR";recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  recognition.onstart=()=>{voiceListening=true;$("voiceMic").classList.add("listening");$("voiceOrb").classList.add("listening");updateVoiceStatus("SENİ DİNLİYORUM","Konuşabilirsin. Mesajın konuşman bitince otomatik gönderilecek.");};
+  recognition.onresult=event=>{
+   let interim="";
+   for(let i=event.resultIndex;i<event.results.length;i++){const phrase=event.results[i][0].transcript.trim();if(event.results[i].isFinal&&phrase)voiceFinalTranscript+=(voiceFinalTranscript?" ":"")+phrase;else interim+=(interim?" ":"")+phrase;}
+   if(interim||voiceFinalTranscript)$("voiceTranscript").textContent=(voiceFinalTranscript+" "+interim).trim();
+   if(voiceFinalTranscript){clearTimeout(voiceSilenceTimer);voiceSilenceTimer=setTimeout(sendRecognizedVoiceMessage,1100);}
   };
-
-  voiceRecorder.onstop=async()=>{
-   voiceListening=false;
-   $("voiceMic").classList.remove("listening");
-   $("voiceStatus").textContent="SES YAZIYA ÇEVRİLİYOR...";
-
-   voiceStream?.getTracks().forEach(track=>track.stop());
-   voiceStream=null;
-
-   try{
-    const blob=new Blob(chunks,{type:voiceRecorder.mimeType});
-    const reader=new FileReader();
-
-    reader.onloadend=async()=>{
-     try{
-      const audioBase64=reader.result;
-
-      const response=await fetch("/api/transcribe",{
-       method:"POST",
-       headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer "+userToken
-       },
-       body:JSON.stringify({
-        audioBase64,
-        mimeType:blob.type
-       })
-      });
-
-      const data=await response.json();
-
-      if(!response.ok)throw new Error(data.error||"Ses çevrilemedi.");
-
-      if(!data.text.trim()){
-       throw new Error("Konuşma algılanamadı. Tekrar dene.");
-      }
-
-      $("message").value=data.text.trim();
-      $("voiceTranscript").textContent="Mesajın gönderiliyor...";
-      $("chatForm").requestSubmit();
-
-     }catch(error){
-      $("voiceStatus").textContent="SES ALGILAMA HATASI";
-      $("voiceTranscript").textContent=error.message;
-     }
-    };
-
-    reader.readAsDataURL(blob);
-
-   }catch(error){
-    $("voiceStatus").textContent="SES HATASI";
-    $("voiceTranscript").textContent=error.message;
-   }
+  recognition.onerror=event=>{
+   if(event.error==="not-allowed"||event.error==="service-not-allowed"){voiceProcessing=true;updateVoiceStatus("MİKROFON İZNİ GEREKLİ","Tarayıcı adres çubuğundan IPON için mikrofon iznini aç.");}
+   else if(event.error!=="no-speech"&&event.error!=="aborted")updateVoiceStatus("SES ALGILAMA SORUNU",event.error);
   };
-
-  voiceListening=true;
-  $("voiceMic").classList.add("listening");
-   $("voiceOrb").classList.add("listening");
-  $("voiceStatus").textContent="SENİ DİNLİYORUM...";
-  $("voiceTranscript").textContent="Konuşabilirsin. Bitirince mikrofona tekrar bas.";
-
-  voiceRecorder.start();
-
- }catch(error){
-  voiceListening=false;
-  voiceStream?.getTracks().forEach(track=>track.stop());
-  voiceStream=null;
-  $("voiceMic").classList.remove("listening");
-   $("voiceOrb").classList.remove("listening");
-  $("voiceStatus").textContent="MİKROFON HATASI";
-  $("voiceTranscript").textContent=error.message;
- }
-};
-
-$("voiceButton").onclick=openVoiceChat;
-$("voiceClose").onclick=closeVoiceChat;
-$("voiceExit").onclick=closeVoiceChat;
-$("voiceMic").onclick=startVoiceRecognition;
-
+  recognition.onend=()=>{voiceListening=false;$("voiceMic").classList.remove("listening");$("voiceOrb").classList.remove("listening");if(voiceRecognition===recognition)voiceRecognition=null;if(voiceMode&&!voiceProcessing&&!voiceSpeaking){clearTimeout(voiceRestartTimer);voiceRestartTimer=setTimeout(startContinuousVoiceRecognition,350);}};
+  recognition.start();
+ }catch(error){voiceListening=false;updateVoiceStatus("SES BAŞLATILAMADI",error.message);}
+}
+async function sendRecognizedVoiceMessage(){
+ clearTimeout(voiceSilenceTimer);const text=voiceFinalTranscript.trim();if(!text||voiceProcessing)return;
+ voiceFinalTranscript="";voiceProcessing=true;stopVoiceRecognition();
+ if(!currentChat){voiceProcessing=false;updateVoiceStatus("ÖNCE SOHBET AÇ","Sesli sohbetten önce Yeni Sohbet veya Şifreli Sohbet oluştur.");return;}
+ $("message").value=text;updateVoiceStatus("MESAJ GÖNDERİLİYOR",text);
+ try{await sendChatMessage({preventDefault(){}});}catch(error){updateVoiceStatus("MESAJ GÖNDERİLEMEDİ",error.message);}
+ if(voiceMode&&!voiceSpeaking){voiceProcessing=false;startContinuousVoiceRecognition();}
+}
+function openVoiceChat(){
+ if(!userToken){updateVoiceStatus("GİRİŞ GEREKLİ","Sesli sohbet için önce hesabına giriş yap.");return;}
+ $("voiceScreen").classList.add("open");voiceMode=true;voiceProcessing=false;voiceSpeaking=false;voiceFinalTranscript="";
+ $("voiceButton").classList.add("active");updateVoiceStatus("MİKROFON AÇILIYOR","Mikrofon izni ver. Sonrasında konuşman otomatik algılanacak.");startContinuousVoiceRecognition();
+}
+function closeVoiceChat(){
+ voiceMode=false;voiceProcessing=true;stopVoiceRecognition();
+ if(iponAudio){iponAudio.pause();iponAudio=null;}if("speechSynthesis"in window)speechSynthesis.cancel();
+ voiceSpeaking=false;$("voiceMic").classList.remove("listening");$("voiceOrb").classList.remove("listening");$("voiceButton").classList.remove("active");$("voiceScreen").classList.remove("open");
+ updateVoiceStatus("IPON AI SESLİ MOD","Sesli sohbet kapatıldı.");
+}
+$("voiceButton").onclick=openVoiceChat;$("voiceClose").onclick=closeVoiceChat;$("voiceExit").onclick=closeVoiceChat;
+$("voiceMic").onclick=()=>{if(!voiceMode)openVoiceChat();else updateVoiceStatus("SÜREKLİ DİNLEME AÇIK","Konuşman otomatik algılanıp gönderilecek. Bitirmek için Sesli sohbeti bitir'e bas.");};
 // IPON AI GELİŞMİŞ AYARLAR SİSTEMİ
 const settingsModal = $("settingsModal");
 const settingsContent = $("settingsContent");
@@ -3865,6 +3762,7 @@ speakIPON = async function(text) {
   }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 
+  voiceSpeaking=true;
   $("voiceStatus").textContent = "IPON SES HAZIRLIYOR...";
   $("voiceTranscript").textContent = spokenText;
   let audioUrl = null;
@@ -3912,9 +3810,10 @@ speakIPON = async function(text) {
     };
     audio.onended = () => {
       cleanAudio();
-      if ($("voiceScreen").classList.contains("open")) {
-        $("voiceStatus").textContent = "IPON AI SESLİ MOD";
-        $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+      if ($("voiceScreen").classList.contains("open") && voiceMode) {
+        voiceSpeaking=false;voiceProcessing=false;
+        updateVoiceStatus("SENİ DİNLİYORUM","Devam edebilirsin. Konuşman otomatik algılanacak.");
+        startContinuousVoiceRecognition();
       }
     };
     audio.onerror = () => {
@@ -3922,8 +3821,14 @@ speakIPON = async function(text) {
       cleanAudio();
       // Oynatma başladıktan sonra da ses dosyası bozulursa yedek sese geç.
       if (!browserFallbackStarted) {
-        browserFallbackStarted = true;
-        speakWithBrowser(spokenText);
+        browserFallbackStarted = true;voiceSpeaking=true;
+        speakWithBrowser(spokenText).then(()=>{
+          voiceSpeaking=false;
+          if(voiceMode&&$("voiceScreen").classList.contains("open")){
+            voiceProcessing=false;updateVoiceStatus("SENİ DİNLİYORUM","Devam edebilirsin. Konuşman otomatik algılanacak.");
+            startContinuousVoiceRecognition();
+          }
+        });
       }
     };
 
@@ -3940,9 +3845,10 @@ speakIPON = async function(text) {
   }
 
   const fallbackWorked = await speakWithBrowser(spokenText);
-  if (!fallbackWorked && $("voiceScreen").classList.contains("open")) {
-    $("voiceStatus").textContent = "IPON AI SESLİ MOD";
-    $("voiceTranscript").textContent = "Bu tarayıcıda seslendirme kullanılamıyor. Tarayıcı ses ayarlarını kontrol et.";
+  voiceSpeaking=false;
+  if (voiceMode && $("voiceScreen").classList.contains("open")) {
+    if (!fallbackWorked) updateVoiceStatus("SES ÇALINAMADI","Tarayıcı ses ayarlarını kontrol et.");
+    else {voiceProcessing=false;updateVoiceStatus("SENİ DİNLİYORUM","Devam edebilirsin. Konuşman otomatik algılanacak.");startContinuousVoiceRecognition();}
   }
 };
 showSettingsPage("appearance");
