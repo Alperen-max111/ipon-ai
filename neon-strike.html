@@ -101,8 +101,8 @@ function buildArena(){
   const sight=add(new THREE.BoxGeometry(.08,.08,.13),glowMat,0,.31,-.18);if(kind%4===1)add(new THREE.BoxGeometry(.12,.16,.7),bodyMat,.25,-.02,-.38);if(kind%4===2)add(new THREE.CylinderGeometry(.08,.12,.62,10),edgeMat,0,-.12,-.5).rotation.x=Math.PI/2;if(kind%4===3)add(new THREE.BoxGeometry(.48,.09,.32),glowMat,0,.16,-.42);
   rootTool.userData.glow=glowMat;rootTool.scale.setScalar(1.02+(kind%5)*.055);rootTool.position.set(.52,-.48,-.88);return rootTool;
  }
- const tool0=makeEnergyTool(0),tool1=makeEnergyTool(1),tool2=makeEnergyTool(2);camera.add(tool0,tool1,tool2);scene.add(camera);
- window.iponTools=[tool0,tool1,tool2];window.iponToolIndex=0;tool1.visible=false;tool2.visible=false;
+ const tools=Array.from({length:14},(_,i)=>makeEnergyTool(i));camera.add(...tools);scene.add(camera);
+ window.iponTools=tools;window.iponToolIndex=0;tools.forEach((tool,i)=>tool.visible=i===0);
  bots=[];for(let i=0;i<8;i++)spawnBot(i);
 }
 function makeNameSprite(label){
