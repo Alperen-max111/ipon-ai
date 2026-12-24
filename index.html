@@ -948,6 +948,55 @@ body:not([data-theme="light"]) .panel,body:not([data-theme="light"]) .auth-box{a
  #settingsModal .settings-menu button{transition:none}
 }
 
+
+/* THEME-WIDE IPON VISUAL SYSTEM */
+body[data-theme]{
+ --ipon-icon-color:var(--accent,#8b5cf6);
+ --ipon-glow:color-mix(in srgb,var(--ipon-icon-color) 34%,transparent);
+}
+body[data-theme] .ipon-ui-mark{
+ color:var(--ipon-icon-color);
+ border-color:color-mix(in srgb,var(--ipon-icon-color) 72%,white);
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ipon-icon-color) 30%,#fff),var(--ipon-icon-color));
+ box-shadow:0 0 13px var(--ipon-glow);
+}
+body[data-theme="light"] #settingsModal .settings-window,
+body[data-theme="light"] #settingsModal .settings-menu,
+body[data-theme="light"] .sidebar-user,
+body[data-theme="light"] .privacy-box{
+ color:#202638;background:#f7f8ff;border-color:#c8cde2;
+}
+body[data-theme="light"] #settingsModal .settings-menu button,
+body[data-theme="light"] #settingsContent .setting-group,
+body[data-theme="light"] #privacyStatus{
+ color:#202638;background:#e9ecf8;border-color:#cbd1e7;
+}
+body[data-theme="light"] #xpLabel{color:#fff}
+body[data-theme="light"] #settingsContent .setting-group h3{color:#45347e}
+body[data-theme="purple"] #settingsModal .settings-window,
+body[data-theme="purple"] #settingsModal .settings-menu,
+body[data-theme="purple"] .sidebar-user,
+body[data-theme="purple"] .privacy-box{
+ background:linear-gradient(145deg,#211335,#301b4b);border-color:#7652a8;
+}
+body[data-theme="purple"] #settingsModal .settings-menu button,
+body[data-theme="purple"] #settingsContent .setting-group,
+body[data-theme="purple"] #privacyStatus{background:#382352;border-color:#7652a8}
+.ipon-ui-mark{display:inline-flex!important;align-items:center;justify-content:center;width:1.18em;height:1.18em;vertical-align:-.2em;margin:0 .16em;border:1px solid currentColor;border-radius:5px;background:linear-gradient(145deg,#a98aff,#4f73e8);box-shadow:0 0 12px #8060ff55;position:relative;overflow:hidden}
+.ipon-ui-mark:before{content:var(--ipon-glyph,"◆");font:700 .78em/1 system-ui,sans-serif;color:white;text-shadow:0 1px 3px #1118}
+.ipon-ui-mark.icon-0{--ipon-glyph:"⌘";border-radius:50%}
+.ipon-ui-mark.icon-1{--ipon-glyph:"◇";transform:rotate(0deg)}
+.ipon-ui-mark.icon-2{--ipon-glyph:"✦";border-radius:50%}
+.ipon-ui-mark.icon-3{--ipon-glyph:"▤";border-radius:3px}
+.ipon-ui-mark.icon-4{--ipon-glyph:"◉";border-radius:50%}
+.ipon-ui-mark.icon-5{--ipon-glyph:"♫";border-radius:50%}
+.ipon-ui-mark.icon-6{--ipon-glyph:"⌁";border-radius:3px}
+.ipon-ui-mark.icon-7{--ipon-glyph:"▦";border-radius:3px}
+.ipon-ui-mark.icon-8{--ipon-glyph:"⬡";border-radius:50%}
+.ipon-ui-mark.icon-9{--ipon-glyph:"＋";border-radius:50%}
+.ipon-ui-mark.icon-10{--ipon-glyph:"△";clip-path:polygon(50% 0,100% 100%,0 100%);border:0}
+.ipon-ui-mark.icon-11{--ipon-glyph:"↗";border-radius:3px}
+
 </style>
 </head>
 
@@ -4851,10 +4900,14 @@ checkSession();
 })();
 </script>
 <script>
-/* IPON UI ICON SYSTEM — replace decorative emoji with original IPON prism marks. */
+/* IPON UI ICON SYSTEM — distinct original monochrome pictograms, recolored by active theme. */
 (function(){
- const excluded='#chat,.message,.chat-message,[contenteditable="true"],textarea,input,pre,code,script,style,noscript,svg';
+ const excluded='#chat,.message,.chat-message,[contenteditable="true"],textarea,input,pre,code,script,style,noscript,svg,#bookAd,#sponsors';
  const emoji=/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
+ function iconIndex(value){
+  const cp=value.codePointAt(0)||0;
+  return cp%12;
+ }
  function decorate(root){
   if(!root)return;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){
@@ -4866,17 +4919,21 @@ checkSession();
   }});
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const node of nodes){
-   const parts=node.nodeValue.split(emoji);emoji.lastIndex=0;
+   const value=node.nodeValue;
    const frag=document.createDocumentFragment();
-   parts.forEach((part,i)=>{
-    if(part)frag.append(document.createTextNode(part));
-    if(i<parts.length-1){
-     const mark=document.createElement('span');
-     mark.className='ipon-ui-mark';
-     mark.setAttribute('aria-hidden','true');
-     frag.append(mark);
-    }
-   });
+   let last=0,match;
+   emoji.lastIndex=0;
+   while((match=emoji.exec(value))){
+    if(match.index>last)frag.append(document.createTextNode(value.slice(last,match.index)));
+    const mark=document.createElement('span');
+    mark.className='ipon-ui-mark icon-'+iconIndex(match[0]);
+    mark.setAttribute('aria-hidden','true');
+    mark.title='IPON';
+    frag.append(mark);
+    last=match.index+match[0].length;
+   }
+   if(last<value.length)frag.append(document.createTextNode(value.slice(last)));
+   emoji.lastIndex=0;
    node.parentNode?.replaceChild(frag,node);
   }
  }
