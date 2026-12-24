@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#15102b">
+<title>IPON BLOCKS | IPON ARCADE</title>
+<style>
+:root{color-scheme:dark;--bg:#100d20;--panel:#1b1632;--line:#493477;--purple:#9b5cff;--blue:#397dff;--text:#f6f1ff;--muted:#b8abd4}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#39206b 0,transparent 48%),var(--bg);color:var(--text);font-family:Arial,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0}.page{max-width:760px;margin:auto;padding:20px 16px 36px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}.back,.secondary{background:#292044;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.brand{font-weight:900;letter-spacing:2px;color:#d8c3ff}.brand span{color:#65a7ff}
+.hero{text-align:center;margin:12px 0 20px}.eyebrow{color:#9e83d5;font-size:11px;letter-spacing:4px;font-weight:bold}.hero h1{font-size:clamp(34px,8vw,52px);margin:7px 0;background:linear-gradient(90deg,#c08aff,#65aaff);color:transparent;background-clip:text}.hero p{color:var(--muted);margin:0;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{background:#1b1632;border:1px solid #3c2b61;border-radius:15px;padding:12px;text-align:center}.stat small{display:block;color:#a997c9;font-size:11px;letter-spacing:1px}.stat strong{display:block;font-size:24px;margin-top:5px}
+.game-card{background:linear-gradient(145deg,#1b1632,#151129);border:1px solid #4b3678;border-radius:22px;padding:clamp(10px,3vw,18px);box-shadow:0 18px 60px #0007}
+.board{width:min(100%,510px);aspect-ratio:1;margin:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:5px;padding:8px;background:#0f0b1d;border:1px solid #39265f;border-radius:14px;touch-action:manipulation}
+.cell{min-width:0;border-radius:5px;background:#241b3c;border:1px solid #34264f;transition:background .1s,border-color .1s}.cell.filled{background:linear-gradient(145deg,#a65cff,#477dff);border-color:#c9a0ff;box-shadow:inset 0 1px 4px #fff4,0 0 8px #8455ff55}.cell.preview{background:#7751bd;border-color:#c59bff;opacity:.75}.cell.invalid{background:#a83c68}
+.tray-title{text-align:center;color:#bba9dd;font-size:12px;letter-spacing:2px;margin:20px 0 12px}.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;min-height:100px}.piece{min-height:100px;background:#211a39;border:1px solid #3d2c60;border-radius:14px;display:flex;align-items:center;justify-content:center;padding:10px;touch-action:manipulation}.piece.selected{border:2px solid #a978ff;box-shadow:0 0 18px #9054ff55;background:#2c2050}.piece.used{opacity:.18;pointer-events:none}.mini{display:grid;grid-template-columns:repeat(4,15px);grid-template-rows:repeat(4,15px);gap:3px}.mini-cell{border-radius:3px;background:transparent}.mini-cell.on{background:linear-gradient(145deg,#b56aff,#548dff);box-shadow:0 0 6px #815aff55}
+.controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:16px}.primary{background:linear-gradient(100deg,#8748dc,#326ee8);border-radius:12px;padding:11px 18px;font-weight:bold}.hint{text-align:center;color:#9e91b8;font-size:12px;line-height:1.5;margin:13px 0 0}
+.overlay{position:fixed;inset:0;background:#080511dd;display:none;align-items:center;justify-content:center;padding:20px;z-index:5}.overlay.show{display:flex}.dialog{width:min(100%,360px);text-align:center;padding:28px;background:#20183a;border:1px solid #7951b5;border-radius:22px;box-shadow:0 20px 80px #000b}.dialog h2{font-size:30px;margin:0 0 8px}.dialog p{color:#c0b3d8}.dialog strong{font-size:30px;color:#b98aff}
+@media(max-width:420px){.board{gap:3px;padding:5px}.cell{border-radius:4px}.stats{gap:6px}.stat{padding:10px 5px}.stat strong{font-size:21px}.tray{gap:6px}.piece{min-height:88px;padding:5px}.mini{grid-template-columns:repeat(4,13px);grid-template-rows:repeat(4,13px);gap:2px}}
+</style>
+</head>
+<body>
+<div class="page">
+ <div class="top"><button class="back" id="back">← IPON AI'ye dön</button><div class="brand">IPON <span>ARCADE</span></div></div>
+ <header class="hero"><div class="eyebrow">PUZZLE SERIES</div><h1>IPON BLOCKS</h1><p>Blokları yerleştir, çizgileri tamamla, rekorunu kır.</p></header>
+ <section class="stats"><div class="stat"><small>SKOR</small><strong id="score">0</strong></div><div class="stat"><small>EN İYİ</small><strong id="best">0</strong></div><div class="stat"><small>ENDEKS</small><strong id="level">1</strong></div></section>
+ <main class="game-card">
+  <div class="board" id="board" aria-label="8'e 8 oyun tahtası"></div>
+  <div class="tray-title">BLOKLARINI SEÇ · TAHTAYA DOKUN</div>
+  <div class="tray" id="tray"></div>
+  <div class="controls"><button class="secondary" id="restart">↻ Yeniden başlat</button><button class="secondary" id="sound" aria-pressed="false">♫ Ses: Kapalı</button></div>
+  <p class="hint">Bir bloğu seç, tahtada yerleştirmek istediğin kareye dokun.<br>Satır veya sütun tamamlandığında temizlenir.</p>
+ </main>
+</div>
+<div class="overlay" id="gameOver"><div class="dialog"><div class="eyebrow">OYUN TAMAMLANDI</div><h2>Güzel denemeydi!</h2><p>Skorun</p><strong id="finalScore">0</strong><p>Yeni bir rekor için tekrar dene.</p><button class="primary" id="playAgain">Tekrar oyna</button></div></div>
+<script>
+(()=>{
+const SIZE=8, $=id=>document.getElementById(id);
+const shapes=[
+ [[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],
+ [[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,1]],[[0,0],[1,0],[2,0],[2,1]],
+ [[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],
+ [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]],[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]],
+ [[0,0],[1,0],[1,1],[2,1]],[[1,0],[0,1],[1,1],[2,1]],
+ [[0,0],[0,1],[0,2],[1,2],[2,2]],[[0,0],[1,0],[1,1],[1,2]]
+];
+let grid,score,best,level,pieces,selected=-1,soundOn=false,ctx=null;
+best=Number(localStorage.getItem('ipon_blocks_best')||0);$('best').textContent=best;
+function fresh(){grid=Array.from({length:SIZE},()=>Array(SIZE).fill(0));score=0;level=1;selected=-1;newPieces();$('gameOver').classList.remove('show');render();}
+function newPieces(){pieces=Array.from({length:3},()=>shapes[Math.floor(Math.random()*shapes.length)].map(p=>[...p]));}
+function render(){
+ $('score').textContent=score;$('best').textContent=best;$('level').textContent=level;
+ const board=$('board');board.innerHTML='';
+ for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const el=document.createElement('button');el.className='cell'+(grid[r][c]?' filled':'');el.type='button';el.setAttribute('aria-label',`Satır ${r+1}, sütun ${c+1}`);el.addEventListener('click',()=>place(r,c));board.append(el);}
+ const tray=$('tray');tray.innerHTML='';
+ pieces.forEach((shape,i)=>{const box=document.createElement('button');box.type='button';box.className='piece'+(!shape?' used':'')+(selected===i?' selected':'');box.disabled=!shape;box.setAttribute('aria-label',`Blok ${i+1}`);if(shape){const mini=document.createElement('div');mini.className='mini';const maxR=Math.max(...shape.map(p=>p[0])),maxC=Math.max(...shape.map(p=>p[1]));mini.style.gridTemplateColumns=`repeat(${Math.max(3,maxC+1)},15px)`;mini.style.gridTemplateRows=`repeat(${Math.max(3,maxR+1)},15px)`;for(let r=0;r<=Math.max(2,maxR);r++)for(let c=0;c<=Math.max(2,maxC);c++){const cell=document.createElement('i');cell.className='mini-cell'+(shape.some(p=>p[0]===r&&p[1]===c)?' on':'');mini.append(cell);}box.append(mini);box.addEventListener('click',()=>{selected=selected===i?-1:i;render();});}tray.append(box);});
+}
+function canPlace(shape,r,c){return shape.every(([dr,dc])=>r+dr<SIZE&&c+dc<SIZE&&!grid[r+dr][c+dc]);}
+function place(r,c){
+ if(selected<0||!pieces[selected])return;
+ const shape=pieces[selected];if(!canPlace(shape,r,c)){beep(110);return;}
+ shape.forEach(([dr,dc])=>grid[r+dr][c+dc]=1);score+=shape.length;pieces[selected]=null;selected=-1;
+ const rows=[],cols=[];for(let y=0;y<SIZE;y++)if(grid[y].every(Boolean))rows.push(y);for(let x=0;x<SIZE;x++)if(grid.every(row=>row[x]))cols.push(x);
+ if(rows.length||cols.length){const count=rows.length+cols.length;rows.forEach(y=>grid[y].fill(0));cols.forEach(x=>grid.forEach(row=>row[x]=0));score+=count*10+Math.max(0,count-1)*5;beep(660);}
+ if(score>best){best=score;localStorage.setItem('ipon_blocks_best',String(best));}
+ level=1+Math.floor(score/100);
+ if(pieces.every(p=>!p))newPieces();
+ render();
+ if(!hasMove())endGame();
+}
+function hasMove(){return pieces.some(shape=>shape&&grid.some((row,r)=>row.some((_,c)=>canPlace(shape,r,c))));}
+function endGame(){$('finalScore').textContent=score;$('gameOver').classList.add('show');}
+function beep(freq){if(!soundOn)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=freq;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.05,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);o.start();o.stop(ctx.currentTime+.12);}catch{}}
+$('back').addEventListener('click',()=>location.href='/');
+$('restart').addEventListener('click',fresh);$('playAgain').addEventListener('click',fresh);
+$('sound').addEventListener('click',()=>{soundOn=!soundOn;$('sound').textContent='♫ Ses: '+(soundOn?'Açık':'Kapalı');$('sound').setAttribute('aria-pressed',String(soundOn));if(soundOn)beep(520);});
+fresh();
+})();
+</script>
+</body></html>
