@@ -99,6 +99,19 @@ input,select{border-radius:0!important}
 <p class="wardrobe-note">Kaydetme ve paylaşma için IPON hesabına giriş yapmalısın. Herkese açık tasarımları diğer oyuncular da giyebilir.</p></div></div><div class="inventory-screen" id="inventoryScreen"><div class="inventory-window"><div class="inventory-title">ENVANTER</div><div class="inventory-caption">ENVANTER GÖZLERİ</div><div class="inventory-grid" id="inventoryGrid"></div><div class="inventory-caption">HIZLI ERİŞİM</div><div class="inventory-grid" id="inventoryHotbar"></div><div class="inventory-bottom"><span>ESC veya E: Kapat · F: Etkileşim / Topla</span><button class="inventory-close" id="inventoryClose">KAPAT</button></div></div></div>
 <div class="craft-panel" id="craftPanel"><div class="craft-card"><div class="craft-head"><h2>ÜRETİM MASASI</h2><button class="craft-close" id="craftClose">KAPAT</button></div><p class="craft-hint" id="craftHint">4 odun topla ve Minecraft tarzı üretim masasını kur.</p><div class="recipe-list" id="recipeList"></div></div></div>
 <div class="start" id="start"><div class="start-card"><div class="orb"></div><h1>IPON SURVIVAL WORLD</h1><p>Açık dünyayı keşfet, kaynak topla, açlığını yönet ve kendi kampını kur.</p><button id="play">DÜNYAYA GİR</button><p class="mobile-note">Bilgisayarda WASD ve fare, V ile FPS bakışı; telefonda ekrandaki yön tuşları kullanılır.</p></div></div>
+<script>
+(function(){
+ function show(msg){
+  var card=document.querySelector('.start-card');if(!card)return;
+  var p=card.querySelector('.start-error');
+  if(!p){p=document.createElement('p');p.className='start-error';p.style.cssText='display:block!important;position:relative!important;color:#fff!important;background:#8b1e1e!important;padding:12px!important;margin:12px auto!important;font:12px monospace!important;max-width:90%!important;overflow-wrap:anywhere!important;z-index:999999!important';card.appendChild(p);}
+  p.textContent='OYUN BAŞLATILAMADI: '+msg;
+ }
+ window.addEventListener('error',function(e){show(e.message||'Script veya modül yüklenemedi');},true);
+ window.addEventListener('unhandledrejection',function(e){show(e.reason&&e.reason.message?e.reason.message:String(e.reason||'Modül yüklenemedi'));});
+ document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('play');if(b)b.addEventListener('click',function(){setTimeout(function(){var start=document.getElementById('start');if(start&&getComputedStyle(start).display!=='none')show('Başlat düğmesine basıldı ama oyun başlatma kodu tamamlanmadı.');},1800);});});
+})();
+</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const root=document.querySelector('#world'),$=id=>document.getElementById(id);
