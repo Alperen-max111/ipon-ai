@@ -4854,7 +4854,7 @@ checkSession();
 /* IPON UI ICON SYSTEM — replace decorative emoji with original IPON prism marks. */
 (function(){
  const excluded='#chat,.message,.chat-message,[contenteditable="true"],textarea,input,pre,code,script,style,noscript,svg';
- const emoji=/\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}|[\\u{1F3FB}-\\u{1F3FF}])*/gu;
+ const emoji=/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu;
  function decorate(root){
   if(!root)return;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){
