@@ -78,7 +78,7 @@ function makeNameSprite(label){
  const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(5,13,24,.78)';x.beginPath();x.roundRect(8,8,240,48,12);x.fill();x.font='bold 25px Arial';x.textAlign='center';x.fillStyle='#eaf8ff';x.fillText(label.slice(0,18),128,40);const tex=new THREE.CanvasTexture(c);const m=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));m.scale.set(2.6,.65,1);return m;
 }
 function makeRemotePlayer(data){
- const group=new THREE.Group();group.userData.playerId=data.id,body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.78,4,8),mat(0x397eaa,.25,.5)),head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),mat(0xe1b995,.1,.8)),visor=new THREE.Mesh(new THREE.BoxGeometry(.38,.12,.12),new THREE.MeshStandardMaterial({color:0x6ceaff,emissive:0x1a8fb5,emissiveIntensity:1.5}));
+ const group=new THREE.Group();group.userData.playerId=data.id;const body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.78,4,8),mat(0x397eaa,.25,.5)),head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),mat(0xe1b995,.1,.8)),visor=new THREE.Mesh(new THREE.BoxGeometry(.38,.12,.12),new THREE.MeshStandardMaterial({color:0x6ceaff,emissive:0x1a8fb5,emissiveIntensity:1.5}));
  body.position.y=.72;head.position.y=1.48;visor.position.set(0,1.5,-.2);group.add(body,head,visor);const tag=makeNameSprite(data.name);tag.position.y=2.05;group.add(tag);scene.add(group);return group;
 }
 async function connectOnline(){
