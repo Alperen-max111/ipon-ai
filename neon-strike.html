@@ -172,7 +172,8 @@ function shoot(){
     }).catch(()=>{});
    return;
   }
-  const bot=bots.find(b=>b.group===obj);if(bot&&bot.alive){bot.hp-=weaponInfo[selectedWeapon][4];hits++;sfx('hit');if(bot.hp<=0){bot.alive=false;bot.group.visible=false;bot.respawn=2.5;score+=100;combo=Math.min(8,combo+1);cash+=50;saveCash();makeBurst(bot.group.position,0xff718e);notify('BOT ELENDİ · +50 KREDİ');}else notify('BOT VURULDU · '+bot.hp+' HP');updateHud();return;}\n  const target=targets.find(t=>t.group===obj);
+  const bot=bots.find(b=>b.group===obj);if(bot&&bot.alive){bot.hp-=weaponInfo[selectedWeapon][4];hits++;sfx('hit');if(bot.hp<=0){bot.alive=false;bot.group.visible=false;bot.respawn=2.5;score+=100;combo=Math.min(8,combo+1);cash+=50;saveCash();makeBurst(bot.group.position,0xff718e);notify('BOT ELENDİ · +50 KREDİ');}else notify('BOT VURULDU · '+bot.hp+' HP');updateHud();return;}
+  const target=targets.find(t=>t.group===obj);
   if(target&&target.alive){sfx('hit');target.alive=false;target.group.visible=false;target.respawn=1.1;score+=target.value*combo;hits++;combo=Math.min(8,combo+1);makeBurst(target.group.position,target.core.material.color);$('hitmark').classList.remove('show');void $('hitmark').offsetWidth;$('hitmark').classList.add('show');updateHud();if(combo===5)notify('5X KOMBO!');}
  }else{misses++;combo=1;updateHud();}
 }
