@@ -3832,6 +3832,46 @@ app.post("/api/visual/2d", requireUser, async (req, res) => {
   }
 });
 // ==========================================
+// NEON STRIKE ONLINE MATCH (single-instance in-memory room)
+// ==========================================
+const neonPlayers = new Map();
+const NEON_PLAYER_TTL = 12000;
+function cleanNeonPlayers() {
+  const now = Date.now();
+  for (const [id, player] of neonPlayers) {
+    if (now - player.updatedAt > NEON_PLAYER_TTL) neonPlayers.delete(id);
+  }
+}
+app.post("/api/neon/online/join", (req, res) => {
+  cleanNeonPlayers();
+  const id = String(req.body?.id || "");
+  const name = String(req.body?.name || "").trim().slice(0, 18);
+  if (!/^[a-zA-Z0-9_-]{12,64}$/.test(id)) return res.status(400).json({ error: "Oyuncu kimliği geçersiz." });
+  if (neonPlayers.size >= 16 && !neonPlayers.has(id)) return res.status(503).json({ error: "Arena dolu. Biraz sonra tekrar dene." });
+  const old = neonPlayers.get(id);
+  neonPlayers.set(id, { id, name: name || "Oyuncu", x: old?.x || 0, y: 1.7, z: old?.z || 10, yaw: 0, score: 0, updatedAt: Date.now() });
+  res.json({ success: true, players: neonPlayers.size, capacity: 16 });
+});
+app.post("/api/neon/online/update", (req, res) => {
+  cleanNeonPlayers();
+  const id = String(req.body?.id || "");
+  const player = neonPlayers.get(id);
+  if (!player) return res.status(404).json({ error: "Oturum bulunamadı. Yeniden bağlan." });
+  const n = (v, fallback, min, max) => Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Number(v))) : fallback;
+  player.x = n(req.body?.x, player.x, -28, 28);
+  player.y = n(req.body?.y, 1.7, 1.7, 8);
+  player.z = n(req.body?.z, player.z, -28, 28);
+  player.yaw = n(req.body?.yaw, player.yaw, -100, 100);
+  player.score = Math.max(0, Math.min(9999999, Math.floor(n(req.body?.score, player.score, 0, 9999999))));
+  player.updatedAt = Date.now();
+  res.json({ success: true, players: [...neonPlayers.values()].filter(p => p.id !== id).map(({ id: pid, name, x, y, z, yaw, score }) => ({ id: pid, name, x, y, z, yaw, score })) });
+});
+app.post("/api/neon/online/leave", (req, res) => {
+  neonPlayers.delete(String(req.body?.id || ""));
+  res.json({ success: true });
+});
+
+// ==========================================
 // GLOBAL ERROR HANDLER
 // ==========================================
 
