@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>IPON 3D WORLD</title>
+<title>IPON SURVIVAL WORLD</title>
 <style>
 :root{--a:#8b5cf6;--b:#25c8e8;--panel:rgba(10,17,35,.78);--line:rgba(160,185,255,.28)}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07101f;color:#f5f7ff;font-family:Inter,system-ui,Segoe UI,sans-serif}#world{position:fixed;inset:0}canvas{display:block}
@@ -13,14 +13,14 @@
 <body>
 <div id="world"></div>
 <div class="hud">
- <div class="top"><div class="brand">IPON <span style="color:#8deaff">3D</span> WORLD<small>EXPLORE THE UNKNOWN</small></div><div style="display:flex;gap:8px;align-items:flex-start"><div class="stats"><div class="stat"><small>ENERJİ KRİSTALİ</small><strong id="crystals">0 / 12</strong></div><div class="stat"><small>BÖLGE</small><strong id="zone">01</strong></div></div><button class="exit" id="exit">ÇIKIŞ</button></div></div>
+ <div class="top"><div class="brand">IPON <span style="color:#8deaff">SURVIVAL</span> WORLD<small>BUILD · EXPLORE · SURVIVE</small></div><div style="display:flex;gap:8px;align-items:flex-start"><div class="stats"><div class="stat"><small>ENERJİ KRİSTALİ</small><strong id="crystals">0 / 12</strong></div><div class="stat"><small>BÖLGE</small><strong id="zone">01</strong></div></div><button class="exit" id="exit">ÇIKIŞ</button></div></div>
  <div class="mission"><b>GÖREV 01 / KAYIP KRİSTALLER</b><p>Adanın dört bir yanına dağılmış 12 enerji kristalini keşfet. Parlayan kristallere yaklaşarak topla.</p></div>
  <div class="survival"><b>CAN</b><div class="meter"><i id="healthFill" style="background:linear-gradient(90deg,#e84b67,#ff9b75)"></i></div><b>AÇLIK</b><div class="meter"><i id="foodFill" style="background:linear-gradient(90deg,#e5a23a,#ffe27a)"></i></div><div>E: Kaynak topla · B: Kamp kur</div></div><div class="inventory"><span>ODUN <b id="woodCount">0</b></span><span>TAŞ <b id="stoneCount">0</b></span><span>YEMİŞ <b id="berryCount">0</b></span><span id="dayLabel">GÜNDÜZ</span></div><div class="actionbar"><button id="collectBtn">TOPLA (E)</button><button id="buildBtn">KAMP KUR (B)</button></div><div class="center"></div>
  <div class="controls"><button class="up" data-key="KeyW">W</button><button class="left" data-key="KeyA">A</button><button class="down" data-key="KeyS">S</button><button class="right" data-key="KeyD">D</button></div>
  <div class="help"><strong>HAREKET</strong><br>W A S D / yön tuşları<br>Fare: kamerayı döndür<br>Mobil: ekrandaki tuşları kullan</div>
  <div class="toast" id="toast">KRİSTAL TOPLANDI</div>
 </div>
-<div class="start" id="start"><div class="start-card"><div class="orb"></div><h1>IPON 3D WORLD</h1><p>Gizemli bir adayı keşfet. Ormanların, antik yapıların ve enerji kristallerinin arasında özgürce dolaş.</p><button id="play">DÜNYAYA GİR</button><p class="mobile-note">Bilgisayarda WASD ve fare, telefonda ekrandaki yön tuşları kullanılır.</p></div></div>
+<div class="start" id="start"><div class="start-card"><div class="orb"></div><h1>IPON SURVIVAL WORLD</h1><p>Açık dünyayı keşfet, kaynak topla, açlığını yönet ve kendi kampını kur.</p><button id="play">DÜNYAYA GİR</button><p class="mobile-note">Bilgisayarda WASD ve fare, telefonda ekrandaki yön tuşları kullanılır.</p></div></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const root=document.querySelector('#world'),$=id=>document.getElementById(id);
@@ -37,6 +37,9 @@ const terrain=new THREE.Mesh(new THREE.ConeGeometry(30,11,7),mat(0x66875b));terr
 const stone=mat(0x8994a4),darkStone=mat(0x46566b),wood=mat(0x76513a),leafMats=[mat(0x246b50),mat(0x2d8056),mat(0x3a9361)];
 function tree(x,z,s=1){const g=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22*s,.34*s,2.8*s,7),wood);trunk.position.y=1.4*s;trunk.castShadow=true;g.add(trunk);for(let i=0;i<3;i++){const crown=new THREE.Mesh(new THREE.IcosahedronGeometry((1.1-i*.12)*s,1),leafMats[i]);crown.position.set((i-1)*.2*s,(2.7+i*.55)*s,0);crown.castShadow=true;g.add(crown);}g.position.set(x,0,z);scene.add(g);}
 for(let i=0;i<58;i++){const a=i*2.399,r=12+(i%9)*3.7,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.hypot(x-13,z+19)>10&&Math.hypot(x,z)>5)tree(x,z,.7+(i%4)*.13);}
+
+// Dense meadow detail: lightweight instanced grass, with no per-blade draw-call cost.
+const grassGeo=new THREE.ConeGeometry(.075,.42,4);const grassMat=new THREE.MeshStandardMaterial({color:0x78a95c,roughness:1,side:THREE.DoubleSide});const grassField=new THREE.InstancedMesh(grassGeo,grassMat,1800);const grassDummy=new THREE.Object3D();let grassSeed=7341;const rand=()=>{grassSeed=(grassSeed*16807)%2147483647;return (grassSeed-1)/2147483646;};let grassIndex=0;for(let i=0;i<1800;i++){const x=(rand()-.5)*78,z=(rand()-.5)*78;if(Math.hypot(x,z)<8||Math.hypot(x-13,z+19)<10)continue;const y=Math.sin(x*.16)*.32+Math.cos(z*.13)*.28+Math.sin((x+z)*.08)*.2;grassDummy.position.set(x,y+.18,z);grassDummy.rotation.set((rand()-.5)*.18,rand()*Math.PI*2,(rand()-.5)*.18);const scale=.65+rand()*.8;grassDummy.scale.set(scale,scale,scale);grassDummy.updateMatrix();grassField.setMatrixAt(grassIndex++,grassDummy.matrix);}grassField.count=grassIndex;grassField.instanceMatrix.needsUpdate=true;grassField.frustumCulled=true;scene.add(grassField);
 function pillar(x,z,h=3){const p=new THREE.Mesh(new THREE.BoxGeometry(1.1,h,1.1),stone);p.position.set(x,h/2,z);p.castShadow=true;p.receiveShadow=true;scene.add(p);const cap=new THREE.Mesh(new THREE.BoxGeometry(1.5,.35,1.5),darkStone);cap.position.set(x,h+.12,z);cap.castShadow=true;scene.add(cap);}
 for(let i=0;i<8;i++){const a=i*Math.PI/4;pillar(Math.cos(a)*7,Math.sin(a)*7,2.5+(i%3)*.6);}
 const arch=new THREE.Group();for(const x of [-2.5,2.5]){const p=new THREE.Mesh(new THREE.BoxGeometry(.65,5,.75),stone);p.position.set(x,2.5,-25);arch.add(p);}const beam=new THREE.Mesh(new THREE.BoxGeometry(5.6,.8,.9),stone);beam.position.set(0,5,-25);arch.add(beam);arch.position.x=4;arch.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(arch);
