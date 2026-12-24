@@ -797,6 +797,32 @@ body[data-theme] .auth-logo{
 /* Kurulum düğmesini mesaj gönderme alanından uzak tut. */
 #iponInstallButton{top:82px!important;bottom:auto!important;right:16px!important}
 @media(max-width:600px){#iponInstallButton{top:68px!important;right:10px!important;padding:10px 12px!important;font-size:12px!important}}
+
+/* IPON VISUAL IDENTITY — custom interface layer; sponsor and book-ad areas stay untouched */
+:root{--ipon-bg:#080b19;--ipon-panel:#11172b;--ipon-panel2:#171d38;--ipon-line:#303c68;--ipon-purple:#a66cff;--ipon-blue:#438cff;--ipon-cyan:#69e5ff;--ipon-muted:#a6b2d1}
+body:not([data-theme="light"]){background:radial-gradient(ellipse at 14% -8%,#572b8750,transparent 35%),radial-gradient(ellipse at 92% 8%,#155b9250,transparent 32%),#080b19!important;color:#f4f5ff}
+body:not([data-theme="light"]) #app,body:not([data-theme="light"]) .main{background:transparent}
+body:not([data-theme="light"]) .sidebar,body:not([data-theme="light"]) aside{background:linear-gradient(180deg,#10162b,#0b1020)!important;border-color:#2d3964!important}
+body:not([data-theme="light"]) .panel,body:not([data-theme="light"]) .auth-box,body:not([data-theme="light"]) .settings-window,body:not([data-theme="light"]) .seo-content{background:linear-gradient(145deg,#171d38ed,#0f1428f5)!important;border:1px solid #394875!important;box-shadow:0 18px 55px #0006,0 0 30px #7548cf12}
+body:not([data-theme="light"]) button:not(#bookAd button):not(#sponsors button){background-image:linear-gradient(115deg,#9b5ce4,#376fe0);border:1px solid #8a72d5;color:#fff;box-shadow:0 5px 18px #5638a522;transition:transform .2s,filter .2s,box-shadow .2s}
+body:not([data-theme="light"]) button:not(#bookAd button):not(#sponsors button):hover{transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 8px 25px #7154df55}
+body:not([data-theme="light"]) input:not([type="checkbox"]):not([type="radio"]),body:not([data-theme="light"]) textarea,body:not([data-theme="light"]) select{background:#0a1022!important;color:#f4f5ff!important;border:1px solid #394875!important;border-radius:11px}
+body:not([data-theme="light"]) input:focus,body:not([data-theme="light"]) textarea:focus,body:not([data-theme="light"]) select:focus{outline:2px solid #865de7;outline-offset:1px}
+body:not([data-theme="light"]) h1,body:not([data-theme="light"]) h2,body:not([data-theme="light"]) h3{text-wrap:balance}
+body:not([data-theme="light"]) #mainHeader h1,body:not([data-theme="light"]) .auth-logo,body:not([data-theme="light"]) .visual-studio-heading{background:linear-gradient(95deg,#c18aff,#7d9cff 55%,#70e8ff);background-clip:text;-webkit-background-clip:text;color:transparent}
+body:not([data-theme="light"]) .tool-btn,body:not([data-theme="light"]) .settings-menu button,body:not([data-theme="light"]) .sidebar button{border-radius:12px}
+body:not([data-theme="light"]) .chat-message,body:not([data-theme="light"]) .message{border-radius:16px}
+body:not([data-theme="light"]) #chatForm{background:#0e1428;border:1px solid #35436e;border-radius:16px;padding:8px;box-shadow:0 10px 35px #0005}
+body:not([data-theme="light"]) #sendButton,body:not([data-theme="light"]) #voiceButton{border-radius:12px}
+body:not([data-theme="light"]) .visual-studio-card,body:not([data-theme="light"]) .project-card,body:not([data-theme="light"]) .permission-box,body:not([data-theme="light"]) .stat-card{background:linear-gradient(145deg,#1a2140,#11182e)!important;border:1px solid #3b4774!important;border-radius:16px}
+body:not([data-theme="light"]) .settings-menu button{background:#1a2140}
+body:not([data-theme="light"]) .settings-menu button.active{background:linear-gradient(110deg,#8748dc,#326ee8)}
+.ipon-ui-mark{display:inline-block;width:.72em;height:.72em;margin:0 .34em 0 .08em;vertical-align:-.02em;border-radius:3px;transform:rotate(45deg);background:linear-gradient(135deg,#d2a0ff,#58caff);box-shadow:0 0 9px #8b62ff88}
+.ipon-ui-mark:after{content:"";display:block;width:35%;height:35%;margin:32%;border-radius:1px;background:#f4f0ff}
+@keyframes iponGlow{0%,100%{box-shadow:0 0 12px #845aff20}50%{box-shadow:0 0 24px #845aff45}}
+body:not([data-theme="light"]) .panel,body:not([data-theme="light"]) .auth-box{animation:iponGlow 7s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
 </style>
 </head>
 
@@ -4697,6 +4723,40 @@ checkSession();
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", hide, { once: true });
   } else hide();
+})();
+</script>
+<script>
+/* Replace interface emoji with the original IPON prism mark. Keep sponsor/ad and user content intact. */
+(function(){
+ const excluded='#bookAd,#sponsors,#chat,.message,.chat-message,.seo-content,[contenteditable="true"],textarea,input';
+ const emoji=/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+ function decorate(root){
+  if(!root)return;
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){
+   if(!node.nodeValue||!emoji.test(node.nodeValue)){emoji.lastIndex=0;return NodeFilter.FILTER_REJECT}
+   emoji.lastIndex=0;
+   const parent=node.parentElement;
+   if(!parent||parent.closest(excluded)||parent.closest('script,style,noscript,svg'))return NodeFilter.FILTER_REJECT;
+   if(!parent.closest('button,a,label,h1,h2,h3,h4,.tool-btn,.settings-menu,.sidebar-user,.panel,.auth-tabs,.auth-logo,.topbar,.bottom-tools'))return NodeFilter.FILTER_REJECT;
+   return NodeFilter.FILTER_ACCEPT;
+  }});
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes){
+   const parts=node.nodeValue.split(emoji);emoji.lastIndex=0;
+   const frag=document.createDocumentFragment();
+   parts.forEach((part,i)=>{if(part)frag.append(document.createTextNode(part));if(i<parts.length-1){const mark=document.createElement('span');mark.className='ipon-ui-mark';mark.setAttribute('aria-hidden','true');frag.append(mark);}});
+   node.parentNode?.replaceChild(frag,node);
+  }
+ }
+ function start(){
+  decorate(document.body);
+  const observer=new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{
+   if(node.nodeType===Node.TEXT_NODE)decorate(node.parentNode);
+   else if(node.nodeType===Node.ELEMENT_NODE&&!node.closest(excluded))decorate(node);
+  })));
+  observer.observe(document.body,{childList:true,subtree:true});
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
 </script>
 </body>
