@@ -997,6 +997,21 @@ body[data-theme="purple"] #privacyStatus{background:#382352;border-color:#7652a8
 .ipon-ui-mark.icon-10{--ipon-glyph:"△";clip-path:polygon(50% 0,100% 100%,0 100%);border:0}
 .ipon-ui-mark.icon-11{--ipon-glyph:"↗";border-radius:3px}
 
+
+/* ŞİFRELİ SOHBET — bütün IPON temalarından renk alır */
+.secure-newchat{margin-top:-10px;margin-bottom:16px;background:linear-gradient(110deg,var(--accent,#7655dc),color-mix(in srgb,var(--accent,#7655dc) 55%,#17233d));border:1px solid color-mix(in srgb,var(--accent,#7655dc) 75%,white);}
+.secure-modal{position:fixed;inset:0;z-index:100500;display:flex;align-items:center;justify-content:center;padding:18px;background:color-mix(in srgb,var(--bg,#080b19) 78%,transparent);backdrop-filter:blur(13px)}
+.secure-modal.hidden{display:none!important}
+.secure-window{width:min(100%,410px);padding:28px;border-radius:22px;text-align:center;color:var(--fg,#fff);background:linear-gradient(145deg,var(--panel,#171f30),var(--card,#252e42));border:1px solid var(--accent,#6475ed);box-shadow:0 24px 90px #0008,0 0 32px color-mix(in srgb,var(--accent,#6475ed) 30%,transparent)}
+.secure-symbol{width:64px;height:64px;margin:0 auto 14px;border-radius:19px;display:grid;place-items:center;font-size:35px;color:var(--fg,#fff);background:color-mix(in srgb,var(--accent,#6475ed) 24%,var(--panel,#171f30));border:1px solid var(--accent,#6475ed);box-shadow:0 0 24px color-mix(in srgb,var(--accent,#6475ed) 35%,transparent)}
+.secure-window h2{margin:5px 0 8px}.secure-window p{color:var(--fg,#fff);opacity:.82;font-size:13px;line-height:1.55}
+.secure-window input{display:block;width:100%;margin:10px 0;padding:14px;border-radius:11px;border:1px solid color-mix(in srgb,var(--accent,#6475ed) 65%,transparent);background:var(--bg,#101522);color:var(--fg,#fff)}
+.secure-window button{width:100%;margin:7px 0;background:var(--accent,#6475ed);color:white}.secure-window .secure-cancel{background:transparent;border:1px solid color-mix(in srgb,var(--accent,#6475ed) 60%,transparent)}
+#secureChatError{min-height:18px;color:#ff7185;margin:4px 0}.secure-note{font-size:10px!important;opacity:.65!important;margin:14px 0 0}
+.secure-lock-label{font-size:10px;color:var(--accent,#a5b4fc);white-space:nowrap;padding:3px 6px;border:1px solid currentColor;border-radius:6px}
+body[data-theme="light"] .secure-window{color:#202638}body[data-theme="light"] .secure-window p{color:#34405a}body[data-theme="light"] .secure-window input{color:#202638}
+@media(max-width:600px){.secure-window{padding:22px}.secure-newchat{margin:0 0 10px}}
+
 </style>
 </head>
 
@@ -1069,6 +1084,7 @@ body[data-theme="purple"] #privacyStatus{background:#382352;border-color:#7652a8
 <aside class="sidebar">
  <div class="logo">IPON AI</div>
  <button class="newchat" id="newChat">＋ Yeni Sohbet</button>
+ <button class="newchat secure-newchat" id="secureChatButton" type="button">Şifreli Sohbet</button>
  <div class="history-title">SOHBET GEÇMİŞİ</div>
   <button id="infinityButton" type="button"
 style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#245bd6)">
@@ -1452,6 +1468,22 @@ style="width:100%;margin-bottom:12px;background:linear-gradient(135deg,#7138d8,#
 </main>
 </div>
 
+<div id="secureChatModal" class="secure-modal hidden" role="dialog" aria-modal="true" aria-labelledby="secureModalTitle">
+ <div class="secure-window">
+  <div class="secure-symbol" aria-hidden="true">◇</div>
+  <h2 id="secureModalTitle">Şifreli Sohbet</h2>
+  <p id="secureModalInfo">Bu sohbeti açmak için şifreni gir.</p>
+  <form id="secureChatForm">
+   <input id="securePassword" type="password" minlength="6" maxlength="128" autocomplete="current-password" placeholder="Sohbet şifresi" required>
+   <input id="securePasswordConfirm" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="Şifreyi tekrar yaz" class="hidden">
+   <p id="secureChatError" role="alert"></p>
+   <button id="secureChatSubmit" type="submit">Kilidi Aç</button>
+   <button id="secureChatCancel" type="button" class="secure-cancel">Vazgeç</button>
+  </form>
+  <p class="secure-note">Bu özellik aynı cihazdaki sohbet ekranına şifre kilidi koyar. Sohbet mesajları yapay zekâ yanıtı için sunucuya gönderilir; bu özellik uçtan uca şifreleme değildir.</p>
+ </div>
+</div>
+
 <!-- IPON AI GELİŞMİŞ AYARLAR -->
 <div id="settingsModal" style="display:none">
   <div class="settings-window">
@@ -1821,7 +1853,8 @@ startXPTracking();
  await loadPrivacy();
  await loadBadModePermission();
  await loadChats();
- if(!currentChat)newChat();
+ currentChat=null;
+ renderMessages();
  startHostObserver();
 }
 
@@ -1908,6 +1941,7 @@ function saveChats(){
 }
 
 async function loadChats(){
+ loadSecureMeta();
  try{
   chats=JSON.parse(localStorage.getItem(chatStorageKey())||"{}");
  }catch{
@@ -1916,6 +1950,66 @@ async function loadChats(){
  if(!chats||typeof chats!=="object"||Array.isArray(chats))chats={};
  renderChatList();
 }
+
+
+// ŞİFRELİ SOHBET KİLİDİ — PBKDF2 parola doğrulaması
+let secureChats={};
+let securePasswordMeta=null;
+let secureTargetChat=null;
+let secureModalMode="setup";
+function secureMetaKey(){return "ipon_secure_meta_"+(userInfo?.id||"guest")}
+function loadSecureMeta(){
+ try{const x=JSON.parse(localStorage.getItem(secureMetaKey())||"{}");secureChats=x.chats&&typeof x.chats==="object"?x.chats:{};securePasswordMeta=x.password||null;}catch{secureChats={};securePasswordMeta=null;}
+}
+function saveSecureMeta(){localStorage.setItem(secureMetaKey(),JSON.stringify({chats:secureChats,password:securePasswordMeta}));}
+async function secureHash(password,salt){
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:160000,hash:"SHA-256"},key,256);
+ return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
+function showSecureModal(mode,targetId=null){
+ secureModalMode=mode;secureTargetChat=targetId;
+ const setup=mode==="setup";
+ $("secureModalTitle").textContent=setup?"Şifreli Sohbet Oluştur":"Şifreli Sohbet Kilidi";
+ $("secureModalInfo").textContent=setup?"Yeni şifreli sohbetin için en az 6 karakterli bir şifre belirle.":(mode==="create"?"Yeni şifreli sohbet oluşturmak için şifreni doğrula.":"Bu sohbeti açmak için şifreni gir.");
+ $("securePassword").value="";$("securePasswordConfirm").value="";$("securePasswordConfirm").classList.toggle("hidden",!setup);
+ $("securePassword").placeholder=setup?"Yeni sohbet şifresi":"Sohbet şifresi";
+ $("securePassword").autocomplete=setup?"new-password":"current-password";
+ $("secureChatSubmit").textContent=setup?"Şifreyi Oluştur":mode==="create"?"Sohbet Oluştur":"Kilidi Aç";
+ $("secureChatError").textContent="";$("secureChatModal").classList.remove("hidden");
+ setTimeout(()=>$("securePassword").focus(),50);
+}
+function closeSecureModal(){$("secureChatModal").classList.add("hidden");$("secureChatForm").reset();secureTargetChat=null;}
+async function verifySecurePassword(password){
+ if(!securePasswordMeta)return false;
+ const actual=await secureHash(password,securePasswordMeta.salt);
+ return actual===securePasswordMeta.hash;
+}
+async function openSecureChat(id){
+ if(!secureChats[id]){currentChat=id;renderChatList();renderMessages();checkHostParticipation();return;}
+ showSecureModal("unlock",id);
+}
+$("secureChatButton").onclick=()=>showSecureModal(securePasswordMeta?"create":"setup");
+$("secureChatCancel").onclick=closeSecureModal;
+$("secureChatModal").addEventListener("click",e=>{if(e.target===$("secureChatModal"))closeSecureModal();});
+$("secureChatForm").onsubmit=async e=>{
+ e.preventDefault();
+ const password=$("securePassword").value;
+ const error=$("secureChatError");error.textContent="";
+ if(password.length<6){error.textContent="Şifre en az 6 karakter olmalı.";return;}
+ const submit=$("secureChatSubmit");submit.disabled=true;
+ try{
+  if(secureModalMode==="setup"){
+   if(password!==$("securePasswordConfirm").value){error.textContent="Şifreler eşleşmiyor.";return;}
+   const salt=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+   securePasswordMeta={salt,hash:await secureHash(password,salt)};
+  }else if(!(await verifySecurePassword(password))){error.textContent="Şifre yanlış.";return;}
+  if(secureModalMode==="unlock"){
+   currentChat=secureTargetChat;closeSecureModal();renderChatList();renderMessages();checkHostParticipation();return;
+  }
+  const id="chat_"+Date.now();chats[id]=[];secureChats[id]=true;currentChat=id;saveChats();saveSecureMeta();closeSecureModal();renderChatList();renderMessages();
+ }catch(err){error.textContent="Şifre işlemi yapılamadı. Güvenli bağlantıda tekrar dene.";}finally{submit.disabled=false;}
+};
 
 function newChat(){
  if(humanSession){
@@ -1963,10 +2057,7 @@ function renderChatList(){
     alert("Aktif HOST sohbeti devam ederken başka sohbete geçemezsin.");
     return;
    }
-   currentChat=id;
-   renderChatList();
-   renderMessages();
-   checkHostParticipation();
+   openSecureChat(id);
   };
 
   deleteButton.onclick=e=>{
@@ -1977,13 +2068,16 @@ function renderChatList(){
    }
    if(confirm("Bu sohbet silinsin mi?")){
     delete chats[id];
+    delete secureChats[id];
+    saveSecureMeta();
     if(currentChat===id)currentChat=null;
     saveChats();
-    if(!currentChat)newChat();
     renderChatList();
+    renderMessages();
    }
   };
 
+  if(secureChats[id]){const lock=document.createElement("span");lock.className="secure-lock-label";lock.textContent="KİLİTLİ";item.appendChild(lock);}
   item.append(titleElement,deleteButton);
   list.appendChild(item);
  });
@@ -2139,7 +2233,10 @@ async function sendChatMessage(e){
   return;
  }
 
- if(!currentChat)newChat();
+ if(!currentChat){
+  alert("Önce Yeni Sohbet veya Şifreli Sohbet düğmesine bas.");
+  return;
+ }
 
  const image=selectedImage;
  input.value="";
@@ -2239,7 +2336,10 @@ async function requestHumanChat(){
   alert("Önce HOST desteği için izin vermelisin.");
   return;
  }
- if(!currentChat)newChat();
+ if(!currentChat){
+  alert("Önce Yeni Sohbet veya Şifreli Sohbet düğmesine bas.");
+  return;
+ }
 
  try{
   const data=await request("/api/human-chat/request",{
