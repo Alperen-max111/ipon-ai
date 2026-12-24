@@ -823,6 +823,131 @@ body:not([data-theme="light"]) .settings-menu button.active{background:linear-gr
 body:not([data-theme="light"]) .panel,body:not([data-theme="light"]) .auth-box{animation:iponGlow 7s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 
+
+/* IPON SIGNATURE UI — settings, permissions and XP */
+.ipon-ui-mark{
+ display:inline-block!important;
+ width:1.05em;height:1.05em;
+ margin:0 .18em 0 .04em;
+ vertical-align:-.16em;
+ position:relative;
+ border-radius:4px;
+ background:linear-gradient(135deg,#d9c5ff 0%,#8b5cf6 42%,#3268ee 100%);
+ clip-path:polygon(50% 0,94% 25%,94% 75%,50% 100%,6% 75%,6% 25%);
+ box-shadow:0 0 12px #8b5cf688;
+}
+.ipon-ui-mark:after{
+ content:"";position:absolute;inset:22%;
+ border:1px solid #fff9;border-radius:2px;
+ transform:rotate(45deg);
+}
+#settingsModal .settings-window{
+ background:linear-gradient(145deg,#111629,#1c1734 62%,#101a32);
+ border:1px solid #7958d8;
+ box-shadow:0 24px 90px #080611cc,0 0 34px #7048c744;
+}
+#settingsModal .settings-header{
+ background:linear-gradient(90deg,#251748,#18264a);
+ border-bottom:1px solid #5e4a9a;
+}
+#settingsModal .settings-menu{
+ background:#111629;
+ border-right:1px solid #45366f;
+}
+#settingsModal .settings-menu button{
+ min-height:46px;
+ margin:0 0 9px;
+ padding:12px 14px;
+ border:1px solid #343b61;
+ border-radius:12px;
+ background:linear-gradient(110deg,#1c2540,#241b3b);
+ box-shadow:inset 0 1px #ffffff0b;
+ transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+#settingsModal .settings-menu button:hover{
+ transform:translateX(3px);
+ border-color:#9674ff;
+ box-shadow:0 0 18px #8055ff22;
+}
+#settingsModal .settings-menu button.active{
+ background:linear-gradient(110deg,#6741c7,#315fca);
+ border-color:#b49aff;
+ box-shadow:0 0 22px #8055ff55;
+}
+#settingsContent .setting-group{
+ background:linear-gradient(145deg,#1b2540,#211936);
+ border:1px solid #4d477a;
+ border-radius:15px;
+ box-shadow:0 8px 24px #080b1a55;
+}
+#settingsContent .setting-group h3{color:#d9ccff}
+#settingsContent input,#settingsContent select,#settingsContent textarea{
+ border-color:#51467e;
+}
+#settingsClose{
+ border:1px solid #7660b8;
+ background:linear-gradient(135deg,#44316f,#293f7e);
+}
+.sidebar-user{
+ padding:13px 10px 10px;
+ border:1px solid #403568;
+ border-radius:16px;
+ background:linear-gradient(145deg,#171c32,#21183b);
+ box-shadow:0 10px 28px #07091466;
+}
+#xpLabel{
+ display:flex;align-items:center;gap:8px;
+ min-height:48px;padding:10px 12px;
+ margin:0 0 8px;
+ border:1px solid #7860bd;
+ border-radius:12px;
+ color:#f3eaff;
+ font-size:16px;font-weight:900;letter-spacing:.5px;
+ background:linear-gradient(110deg,#38235f,#253d78);
+ box-shadow:inset 0 1px #ffffff1a,0 0 20px #8255ff22;
+}
+#xpLabel:before{
+ content:"";width:13px;height:13px;flex:0 0 13px;
+ background:linear-gradient(135deg,#fff0ad,#f2b84b 48%,#a56bff);
+ transform:rotate(45deg);border:1px solid #fff8;
+ box-shadow:0 0 12px #f2b84b88;
+}
+#xpSpecialPanel{
+ min-height:42px;border:1px solid #a58aff;
+ background:linear-gradient(100deg,#7542c7,#315fd0)!important;
+ box-shadow:0 0 18px #8055ff44;
+}
+.privacy-box{
+ border:1px solid #43517b;
+ background:linear-gradient(145deg,#151e35,#1e1b38);
+ border-radius:13px;padding:11px;
+}
+.privacy-button{
+ min-height:42px;
+ border:1px solid #7560b8;
+ background:linear-gradient(100deg,#34316d,#244b7c);
+ border-radius:10px;
+}
+#privacyStatus{
+ padding:7px 9px;
+ border-radius:8px;
+ background:#0c1428;
+ border:1px solid #303e62;
+}
+#settingsButton{
+ border:1px solid #a28aff;
+ background:linear-gradient(100deg,#7042c6,#315fce)!important;
+ box-shadow:0 0 18px #8055ff33;
+}
+@media(max-width:600px){
+ .sidebar-user{padding:7px;border-radius:12px}
+ #xpLabel{min-height:35px;padding:7px 9px;font-size:13px;margin-bottom:5px}
+ #settingsModal .settings-menu button{min-height:38px;padding:8px;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ #settingsModal .settings-menu button{transition:none}
+}
+
 </style>
 </head>
 
@@ -4726,25 +4851,32 @@ checkSession();
 })();
 </script>
 <script>
-/* Replace interface emoji with the original IPON prism mark. Keep sponsor/ad and user content intact. */
+/* IPON UI ICON SYSTEM — replace decorative emoji with original IPON prism marks. */
 (function(){
- const excluded='#bookAd,#sponsors,#chat,.message,.chat-message,.seo-content,[contenteditable="true"],textarea,input';
- const emoji=/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+ const excluded='#chat,.message,.chat-message,[contenteditable="true"],textarea,input,pre,code,script,style,noscript,svg';
+ const emoji=/\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}|[\\u{1F3FB}-\\u{1F3FF}])*/gu;
  function decorate(root){
   if(!root)return;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){
    if(!node.nodeValue||!emoji.test(node.nodeValue)){emoji.lastIndex=0;return NodeFilter.FILTER_REJECT}
    emoji.lastIndex=0;
    const parent=node.parentElement;
-   if(!parent||parent.closest(excluded)||parent.closest('script,style,noscript,svg'))return NodeFilter.FILTER_REJECT;
-   if(!parent.closest('button,a,label,h1,h2,h3,h4,.tool-btn,.settings-menu,.sidebar-user,.panel,.auth-tabs,.auth-logo,.topbar,.bottom-tools'))return NodeFilter.FILTER_REJECT;
+   if(!parent||parent.closest(excluded))return NodeFilter.FILTER_REJECT;
    return NodeFilter.FILTER_ACCEPT;
   }});
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const node of nodes){
    const parts=node.nodeValue.split(emoji);emoji.lastIndex=0;
    const frag=document.createDocumentFragment();
-   parts.forEach((part,i)=>{if(part)frag.append(document.createTextNode(part));if(i<parts.length-1){const mark=document.createElement('span');mark.className='ipon-ui-mark';mark.setAttribute('aria-hidden','true');frag.append(mark);}});
+   parts.forEach((part,i)=>{
+    if(part)frag.append(document.createTextNode(part));
+    if(i<parts.length-1){
+     const mark=document.createElement('span');
+     mark.className='ipon-ui-mark';
+     mark.setAttribute('aria-hidden','true');
+     frag.append(mark);
+    }
+   });
    node.parentNode?.replaceChild(frag,node);
   }
  }
