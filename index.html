@@ -3733,7 +3733,7 @@ function speakWithBrowser(text) {
       speech.onend = () => {
         if ($("voiceScreen").classList.contains("open")) {
           $("voiceStatus").textContent = "IPON AI SESLİ MOD";
-          $("voiceTranscript").textContent = "Yanıt tamamlandı. Yeniden konuşmak için mikrofona bas.";
+          $("voiceTranscript").textContent = "Devam edebilirsin. Konuşman otomatik algılanacak.";
         }
         resolve(true);
       };
