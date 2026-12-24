@@ -3849,7 +3849,7 @@ app.post("/api/neon/online/join", (req, res) => {
   if (!/^[a-zA-Z0-9_-]{12,64}$/.test(id)) return res.status(400).json({ error: "Oyuncu kimliği geçersiz." });
   if (neonPlayers.size >= 16 && !neonPlayers.has(id)) return res.status(503).json({ error: "Arena dolu. Biraz sonra tekrar dene." });
   const old = neonPlayers.get(id);
-  neonPlayers.set(id, { id, name: name || "Oyuncu", x: old?.x || 0, y: 1.7, z: old?.z || 10, yaw: 0, score: 0, updatedAt: Date.now() });
+  neonPlayers.set(id, { id, name: name || "Oyuncu", x: old?.x || 0, y: 1.7, z: old?.z || 10, yaw: 0, score: 0, hp: 100, lastShotAt: 0, kills: 0, updatedAt: Date.now() });
   res.json({ success: true, players: neonPlayers.size, capacity: 16 });
 });
 app.post("/api/neon/online/update", (req, res) => {
@@ -3863,8 +3863,32 @@ app.post("/api/neon/online/update", (req, res) => {
   player.z = n(req.body?.z, player.z, -28, 28);
   player.yaw = n(req.body?.yaw, player.yaw, -100, 100);
   player.score = Math.max(0, Math.min(9999999, Math.floor(n(req.body?.score, player.score, 0, 9999999))));
+  if (player.hp <= 0) {
+    player.hp = 100;
+    player.x = Math.random() * 30 - 15;
+    player.z = Math.random() * 30 - 15;
+  }
   player.updatedAt = Date.now();
-  res.json({ success: true, players: [...neonPlayers.values()].filter(p => p.id !== id).map(({ id: pid, name, x, y, z, yaw, score }) => ({ id: pid, name, x, y, z, yaw, score })) });
+  res.json({ success: true, hp: player.hp, kills: player.kills, players: [...neonPlayers.values()].filter(p => p.id !== id).map(({ id: pid, name, x, y, z, yaw, score, hp, kills }) => ({ id: pid, name, x, y, z, yaw, score, hp, kills })) });
+});
+app.post("/api/neon/online/shoot", (req, res) => {
+  cleanNeonPlayers();
+  const shooter = neonPlayers.get(String(req.body?.id || ""));
+  const target = neonPlayers.get(String(req.body?.targetId || ""));
+  if (!shooter || !target || shooter.id === target.id) return res.status(400).json({ error: "Hedef bulunamadı." });
+  const now = Date.now();
+  if (now - shooter.lastShotAt < 220) return res.status(429).json({ error: "Çok hızlı atış." });
+  shooter.lastShotAt = now;
+  const distance = Math.hypot(shooter.x - target.x, shooter.z - target.z);
+  if (distance > 38) return res.status(400).json({ error: "Hedef menzil dışında." });
+  target.hp = Math.max(0, target.hp - 34);
+  let eliminated = false;
+  if (target.hp === 0) {
+    eliminated = true;
+    shooter.kills = (shooter.kills || 0) + 1;
+    shooter.score = (shooter.score || 0) + 100;
+  }
+  res.json({ success: true, hp: target.hp, eliminated, kills: shooter.kills });
 });
 app.post("/api/neon/online/leave", (req, res) => {
   neonPlayers.delete(String(req.body?.id || ""));
