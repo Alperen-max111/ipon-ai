@@ -190,8 +190,38 @@ $('applyClothes').onclick=applyClothes;$('saveOutfit').onclick=saveOutfit;$('ref
 $('wardrobeOpen').onclick=()=>{$('wardrobePanel').style.display='grid';if(document.pointerLockElement)document.exitPointerLock();loadOutfits();};
 $('wardrobeClose').onclick=()=>$('wardrobePanel').style.display='none';$('wardrobePanel').addEventListener('click',e=>{if(e.target===$('wardrobePanel'))$('wardrobePanel').style.display='none';});
 function setKey(k,on){if(on)keys.add(k);else keys.delete(k);}
-function blockedAt(x,z,y){const radius=.36;if(terrainSurface(x,z)>y+.15)return true;for(const o of solidObstacles){if(y>o.top+.2||y+1.65<0)continue;if(Math.hypot(x-o.x,z-o.z)<radius+o.r)return true;}for(const b of voxelMeshes){if(Math.abs(x-b.position.x)<.86&&Math.abs(z-b.position.z)<.86&&y<b.position.y+.5&&y+1.7>b.position.y-.5)return true;}for(const mob of mobs){if(Math.hypot(x-mob.group.position.x,z-mob.group.position.z)<.72&&y<1.8)return true;}return false;}
-function movePlayer(dx,dz){const nx=player.position.x+dx,nz=player.position.z+dz;if(!blockedAt(nx,player.position.z,player.position.y))player.position.x=nx;if(!blockedAt(player.position.x,nz,player.position.y))player.position.z=nz;}
+function blockedAt(x,z,y){
+ const radius=.34,bodyHeight=1.72;
+ // Check the player's full footprint against terrain, not only the center point.
+ for(const ox of [-radius,radius])for(const oz of [-radius,radius]){
+  if(terrainSurface(x+ox,z+oz)>y+.08)return true;
+ }
+ // Trees, rocks and other fixed world obstacles.
+ for(const o of solidObstacles){
+  if(y>o.top+.15||y+bodyHeight<0)continue;
+  if(Math.hypot(x-o.x,z-o.z)<radius+o.r)return true;
+ }
+ // User-placed blocks are solid across the complete player height.
+ for(const b of voxelMeshes){
+  if(Math.abs(x-b.position.x)<radius+.5&&Math.abs(z-b.position.z)<radius+.5&&y<b.position.y+.5&&y+bodyHeight>b.position.y-.5)return true;
+ }
+ // Prevent walking through living creatures.
+ for(const mob of mobs){
+  if(Math.hypot(x-mob.group.position.x,z-mob.group.position.z)<.78&&y<1.8)return true;
+ }
+ return false;
+}
+function movePlayer(dx,dz){
+ // Small collision steps prevent fast movement from skipping through a block.
+ const distance=Math.max(Math.abs(dx),Math.abs(dz)),steps=Math.max(1,Math.ceil(distance/.16));
+ const sx=dx/steps,sz=dz/steps;
+ for(let i=0;i<steps;i++){
+  const nx=player.position.x+sx;
+  if(!blockedAt(nx,player.position.z,player.position.y))player.position.x=nx;
+  const nz=player.position.z+sz;
+  if(!blockedAt(player.position.x,nz,player.position.y))player.position.z=nz;
+ }
+}
 addEventListener('keydown',e=>{if(e.code==='Escape'){if(inventoryOpen){toggleInventory(false);return;}if($('craftPanel').style.display==='grid'){$('craftPanel').style.display='none';return;}if($('wardrobePanel').style.display==='grid'){$('wardrobePanel').style.display='none';return;}togglePause();return;}if(e.code==='KeyE'&&!e.repeat){toggleInventory();return;}if(inventoryOpen||paused)return;if(e.code==='KeyM'&&!e.repeat){togglePause();return;}if(/^Digit[1-9]$/.test(e.code))selectHotbar(Number(e.code.slice(5))-1);if(e.code==='KeyF')collectNearby();if(e.code==='KeyB')buildCamp();if(e.code==='KeyC')openCraft();if(e.code==='KeyV'){firstPerson=!firstPerson;bodyParts.forEach(p=>p.visible=!firstPerson);armorParts.forEach(p=>p.visible=!firstPerson&&$('armorStyle').value!=='none');handGroup.visible=firstPerson;toast(firstPerson?'BİRİNCİ ŞAHIS GÖRÜNÜMÜ':'ÜÇÜNCÜ ŞAHIS GÖRÜNÜMÜ');}if(e.code==='Space'&&active&&onGround){verticalVelocity=8.5;onGround=false;}setKey(e.code,true);if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
 
 let inventoryOpen=false;
